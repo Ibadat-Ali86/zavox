@@ -38,7 +38,20 @@ const EQ_BAR_PATTERNS = [
     [13, 9, 6, 12],
 ];
 
-export default class WhisperPttExtension extends Extension {
+const DAEMON_SYNC_KEYS = new Set([
+    'hotkey',
+    'model-size',
+    'language',
+    'task',
+    'max-recording-seconds',
+    'activation-mode',
+    'device',
+    'compute-type',
+    'custom-vocabulary',
+    'corrections-json',
+]);
+
+export default class ZavoxExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._daemonPresent = false;
@@ -97,19 +110,19 @@ export default class WhisperPttExtension extends Extension {
     _buildPanelIndicator() {
         this._indicator = new PanelMenu.Button(0.0, this.metadata.name, false);
 
-        this._panelBox = new St.BoxLayout({style_class: 'whisper-ptt-panel-box'});
+        this._panelBox = new St.BoxLayout({style_class: 'zavox-panel-box'});
         this._panelDot = new St.Widget({
-            style_class: 'whisper-ptt-panel-dot',
+            style_class: 'zavox-panel-dot',
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
         this._panelIcon = new St.Icon({
             icon_name: 'audio-input-microphone-symbolic',
-            style_class: 'system-status-icon whisper-ptt-panel-offline',
+            style_class: 'system-status-icon zavox-panel-offline',
         });
         this._panelLabel = new St.Label({
             text: '',
-            style_class: 'whisper-ptt-panel-label',
+            style_class: 'zavox-panel-label',
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
@@ -119,7 +132,7 @@ export default class WhisperPttExtension extends Extension {
         this._panelBox.add_child(this._panelLabel);
         this._indicator.add_child(this._panelBox);
 
-        this._statusItem = new PopupMenu.PopupMenuItem(_('Daemon offline — start whisper-ptt.service'), {
+        this._statusItem = new PopupMenu.PopupMenuItem(_('Daemon offline — start zavox.service'), {
             reactive: false,
         });
         this._indicator.menu.addMenuItem(this._statusItem);
@@ -215,7 +228,7 @@ export default class WhisperPttExtension extends Extension {
 
     _buildOsdPill() {
         this._osd = new St.BoxLayout({
-            style_class: 'whisper-ptt-pill',
+            style_class: 'zavox-pill',
             visible: false,
             reactive: false,
             can_focus: false,
@@ -223,25 +236,25 @@ export default class WhisperPttExtension extends Extension {
         });
 
         this._osdDot = new St.Widget({
-            style_class: 'whisper-ptt-pill-dot',
+            style_class: 'zavox-pill-dot',
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
 
         this._osdIcon = new St.Icon({
             icon_name: 'audio-input-microphone-symbolic',
-            style_class: 'whisper-ptt-pill-icon',
+            style_class: 'zavox-pill-icon',
         });
 
         this._eqBox = new St.BoxLayout({
-            style_class: 'whisper-ptt-eq-box',
+            style_class: 'zavox-eq-box',
             y_align: Clutter.ActorAlign.CENTER,
             visible: false,
         });
         this._eqBars = [];
         for (let i = 0; i < 4; i++) {
             const bar = new St.Widget({
-                style_class: 'whisper-ptt-eq-bar',
+                style_class: 'zavox-eq-bar',
                 height: 8,
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -251,7 +264,7 @@ export default class WhisperPttExtension extends Extension {
 
         this._osdLabel = new St.Label({
             text: '',
-            style_class: 'whisper-ptt-pill-label',
+            style_class: 'zavox-pill-label',
             y_align: Clutter.ActorAlign.CENTER,
         });
 
@@ -269,7 +282,7 @@ export default class WhisperPttExtension extends Extension {
     _connectSettings() {
         this._settingsChangedId = this._settings.connect('changed', (_settings, key) => {
             this._syncMenuOrnaments();
-            if (key === 'hotkey' || key === 'model-size' || key === 'language' || key === 'task')
+            if (DAEMON_SYNC_KEYS.has(key))
                 this._pushConfigToDaemon();
             if (this._daemonPresent && this._state === 'idle')
                 this._updateStatusDisplay('idle', '');
@@ -355,7 +368,7 @@ export default class WhisperPttExtension extends Extension {
                     if (onReply)
                         onReply(reply);
                 } catch (err) {
-                    logError(err, `Whisper PTT D-Bus call ${methodName} failed`);
+                    logError(err, `Zavox D-Bus call ${methodName} failed`);
                 }
             }
         );
@@ -376,10 +389,27 @@ export default class WhisperPttExtension extends Extension {
         const hotkey = this._settings.get_string('hotkey');
         const language = this._settings.get_string('language');
         const task = this._settings.get_string('task');
+        const maxDuration = this._settings.get_double('max-recording-seconds');
+        const activationMode = this._settings.get_string('activation-mode');
+        const device = this._settings.get_string('device');
+        const computeType = this._settings.get_string('compute-type');
+        const customVocab = this._settings.get_strv('custom-vocabulary');
+        const correctionsJson = this._settings.get_string('corrections-json');
 
         this._callDaemon(
             'SetConfig',
-            new GLib.Variant('(ssss)', [model, hotkey, language, task])
+            new GLib.Variant('(ssssdssssass)', [
+                model,
+                hotkey,
+                language,
+                task,
+                maxDuration,
+                activationMode,
+                device,
+                computeType,
+                customVocab,
+                correctionsJson,
+            ])
         );
     }
 
@@ -406,28 +436,32 @@ export default class WhisperPttExtension extends Extension {
         const hotkey = hotkeyLabel(this._settings.get_string('hotkey'));
         const model = this._settings.get_string('model-size');
         const lang = languageShortLabel(this._settings.get_string('language'));
+        const mode = this._settings.get_string('activation-mode');
+        const actionVerb = mode === 'toggle' ? _('Press') : _('Hold');
         const isTranslate = this._settings.get_string('task') === 'translate' && !model.endsWith('.en');
         const modeTag = isTranslate ? `${lang} → EN` : lang;
 
-        this._panelIcon.remove_style_class_name('whisper-ptt-panel-listening');
-        this._panelIcon.remove_style_class_name('whisper-ptt-panel-transcribing');
-        this._panelIcon.remove_style_class_name('whisper-ptt-panel-offline');
-        this._panelBox.remove_style_class_name('whisper-ptt-panel-active-listening');
-        this._panelBox.remove_style_class_name('whisper-ptt-panel-active-transcribing');
+        this._panelIcon.remove_style_class_name('zavox-panel-listening');
+        this._panelIcon.remove_style_class_name('zavox-panel-transcribing');
+        this._panelIcon.remove_style_class_name('zavox-panel-offline');
+        this._panelBox.remove_style_class_name('zavox-panel-active-listening');
+        this._panelBox.remove_style_class_name('zavox-panel-active-transcribing');
         this._panelDot.visible = false;
 
         if (state === 'listening') {
-            this._panelIcon.add_style_class_name('whisper-ptt-panel-listening');
-            this._panelBox.add_style_class_name('whisper-ptt-panel-active-listening');
+            this._panelIcon.add_style_class_name('zavox-panel-listening');
+            this._panelBox.add_style_class_name('zavox-panel-active-listening');
             this._panelDot.visible = true;
             this._panelLabel.text = _('Listening');
             this._panelLabel.visible = true;
-            this._statusItem.label.text = _(`Listening (${modeTag})… release ${hotkey}`);
+            this._statusItem.label.text = mode === 'toggle'
+                ? _(`Listening (${modeTag})… press ${hotkey} to stop`)
+                : _(`Listening (${modeTag})… release ${hotkey}`);
             this._toggleItem.label.text = _('Stop Listening');
             this._showOsd('listening', _(`Listening (${modeTag})…`));
         } else if (state === 'transcribing') {
-            this._panelIcon.add_style_class_name('whisper-ptt-panel-transcribing');
-            this._panelBox.add_style_class_name('whisper-ptt-panel-active-transcribing');
+            this._panelIcon.add_style_class_name('zavox-panel-transcribing');
+            this._panelBox.add_style_class_name('zavox-panel-active-transcribing');
             this._panelLabel.text = isTranslate ? _('Translating…') : _('Transcribing…');
             this._panelLabel.visible = true;
             this._statusItem.label.text = isTranslate
@@ -446,7 +480,7 @@ export default class WhisperPttExtension extends Extension {
             this._showOsd('transcribing', _(`Loading ${model}…`));
         } else if (state === 'idle') {
             this._panelLabel.visible = false;
-            this._statusItem.label.text = _(`Ready · ${model} · ${modeTag} · Hold ${hotkey}`);
+            this._statusItem.label.text = _(`Ready · ${model} · ${modeTag} · ${actionVerb} ${hotkey}`);
             this._toggleItem.label.text = _('Start Listening');
             if (!this._osdHideId)
                 this._hideOsd();
@@ -456,9 +490,9 @@ export default class WhisperPttExtension extends Extension {
             this._toggleItem.label.text = _('Start Listening');
             this._showTransientOsd('error', detail || _('Error'));
         } else {
-            this._panelIcon.add_style_class_name('whisper-ptt-panel-offline');
+            this._panelIcon.add_style_class_name('zavox-panel-offline');
             this._panelLabel.visible = false;
-            this._statusItem.label.text = _('Daemon offline — systemctl --user start whisper-ptt');
+            this._statusItem.label.text = _('Daemon offline — systemctl --user start zavox');
             this._toggleItem.label.text = _('Daemon Offline');
             this._hideOsd();
         }
@@ -471,18 +505,18 @@ export default class WhisperPttExtension extends Extension {
         this._cancelOsdHideTimeout();
         this._osd.remove_all_transitions();
 
-        this._osd.remove_style_class_name('whisper-ptt-pill-listening');
-        this._osd.remove_style_class_name('whisper-ptt-pill-transcribing');
-        this._osd.remove_style_class_name('whisper-ptt-pill-ready');
-        this._osd.remove_style_class_name('whisper-ptt-pill-error');
+        this._osd.remove_style_class_name('zavox-pill-listening');
+        this._osd.remove_style_class_name('zavox-pill-transcribing');
+        this._osd.remove_style_class_name('zavox-pill-ready');
+        this._osd.remove_style_class_name('zavox-pill-error');
 
-        this._osdIcon.remove_style_class_name('whisper-ptt-pill-icon-listening');
-        this._osdIcon.remove_style_class_name('whisper-ptt-pill-icon-transcribing');
-        this._osdIcon.remove_style_class_name('whisper-ptt-pill-icon-ready');
-        this._osdIcon.remove_style_class_name('whisper-ptt-pill-icon-error');
+        this._osdIcon.remove_style_class_name('zavox-pill-icon-listening');
+        this._osdIcon.remove_style_class_name('zavox-pill-icon-transcribing');
+        this._osdIcon.remove_style_class_name('zavox-pill-icon-ready');
+        this._osdIcon.remove_style_class_name('zavox-pill-icon-error');
 
-        this._osd.add_style_class_name(`whisper-ptt-pill-${mode}`);
-        this._osdIcon.add_style_class_name(`whisper-ptt-pill-icon-${mode}`);
+        this._osd.add_style_class_name(`zavox-pill-${mode}`);
+        this._osdIcon.add_style_class_name(`zavox-pill-icon-${mode}`);
         this._osdLabel.text = text;
 
         if (mode === 'listening') {
@@ -674,8 +708,8 @@ export default class WhisperPttExtension extends Extension {
             return;
         }
 
-        // Use notify_key (evdev hardware keycodes) instead of notify_keyval so Mutter
-        // updates XKB modifier state properly for Wayland and XWayland/Electron apps.
+        // Use notify_key (evdev hardware keycodes) so Mutter updates XKB modifier state
+        // properly for both native Wayland and XWayland/Electron apps.
         const modifiers = keycodes.slice(0, -1);
         const mainKey = keycodes[keycodes.length - 1];
         const t0 = GLib.get_monotonic_time();

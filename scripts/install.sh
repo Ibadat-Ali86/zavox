@@ -2,8 +2,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_DIR="${HOME}/.local/share/whisper-ptt"
-EXT_UUID="whisper-ptt@ibadat-ali86.github.io"
+APP_DIR="${HOME}/.local/share/zavox"
+EXT_UUID="zavox@ibadat-ali86.github.io"
 EXT_SRC="${REPO_ROOT}/extension/${EXT_UUID}"
 EXT_DST="${HOME}/.local/share/gnome-shell/extensions/${EXT_UUID}"
 SYSTEMD_DIR="${HOME}/.config/systemd/user"
@@ -24,6 +24,16 @@ require_cmd systemctl
 if ! id -nG "${USER}" | tr ' ' '\n' | grep -qx "input"; then
     echo "Warning: user '${USER}' is not in the 'input' group." >&2
     echo "Global hotkey detection requires: sudo usermod -aG input ${USER} (then log out/in)." >&2
+fi
+
+# Clean up pre-rebrand whisper-ptt installation if present so evdev listeners do not collide.
+if systemctl --user list-unit-files whisper-ptt.service >/dev/null 2>&1; then
+    systemctl --user disable --now whisper-ptt.service 2>/dev/null || true
+    rm -f "${SYSTEMD_DIR}/whisper-ptt.service"
+fi
+if [ -d "${HOME}/.local/share/gnome-shell/extensions/whisper-ptt@ibadat-ali86.github.io" ]; then
+    gnome-extensions disable whisper-ptt@ibadat-ali86.github.io 2>/dev/null || true
+    rm -rf "${HOME}/.local/share/gnome-shell/extensions/whisper-ptt@ibadat-ali86.github.io"
 fi
 
 echo "==> Installing Python daemon into ${APP_DIR}"
@@ -48,10 +58,10 @@ glib-compile-schemas --strict "${EXT_DST}/schemas/"
 
 echo "==> Installing and starting systemd --user service"
 mkdir -p "${SYSTEMD_DIR}"
-cp -f "${REPO_ROOT}/systemd/whisper-ptt.service" "${SYSTEMD_DIR}/whisper-ptt.service"
+cp -f "${REPO_ROOT}/systemd/zavox.service" "${SYSTEMD_DIR}/zavox.service"
 systemctl --user daemon-reload
-systemctl --user enable whisper-ptt.service
-systemctl --user restart whisper-ptt.service
+systemctl --user enable zavox.service
+systemctl --user restart zavox.service
 
 echo "==> Enabling GNOME Shell extension"
 if gnome-extensions info "${EXT_UUID}" >/dev/null 2>&1; then
@@ -63,4 +73,4 @@ else
     echo "then run: gnome-extensions enable ${EXT_UUID}"
 fi
 
-echo "==> Done! Hold Right Alt to dictate, release to paste."
+echo "==> Done! Hold Right Alt to dictate, release to translate & paste."

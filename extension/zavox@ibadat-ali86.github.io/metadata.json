@@ -1,0 +1,9 @@
+{
+  "uuid": "zavox@ibadat-ali86.github.io",
+  "name": "Zavox",
+  "description": "Walkie-talkie local voice dictation for Linux — hold a key, speak Urdu, Hindi, Hinglish, or English, and auto-paste clean English into AI coding agents, terminals, and browsers.",
+  "shell-version": ["46", "47", "48"],
+  "url": "https://github.com/Ibadat-Ali86/zavox",
+  "settings-schema": "org.gnome.shell.extensions.zavox",
+  "version": 1
+}

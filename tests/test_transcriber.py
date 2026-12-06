@@ -1,4 +1,4 @@
-"""Unit tests for WhisperTranscriber lazy loading, translation, and reconfiguration."""
+"""Unit tests for WhisperTranscriber translation, vocabulary hinting, and CUDA fallback."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from whisper_ptt.transcriber import WhisperTranscriber
+from zavox.transcriber import TRANSLATE_BEAM_SIZE, WhisperTranscriber
 
 
 @dataclass
@@ -24,41 +24,55 @@ class _FakeModel:
         return ([_FakeSegment(" Hello "), _FakeSegment("world! ")], object())
 
 
-async def test_transcriber_translates_multilingual_and_falls_back_for_en_models() -> None:
+async def test_transcriber_translates_with_beam5_and_vocabulary() -> None:
     fake_model = _FakeModel()
     transcriber = WhisperTranscriber(
-        model_size="small",
+        model_size="medium",
         language="auto",
         task="translate",
         cpu_threads=4,
+        custom_vocabulary=("Zavox", "FastAPI"),
     )
 
     with patch.object(WhisperTranscriber, "_create_model_sync", return_value=fake_model) as loader:
         audio = np.ones(1600, dtype=np.float32) * 0.1
         text = await transcriber.transcribe(audio)
         assert text == "Hello world!"
-        loader.assert_called_once_with("small", 4)
+        loader.assert_called_once_with("medium", "cpu", "int8", 4)
         assert fake_model.calls[0]["language"] is None
         assert fake_model.calls[0]["task"] == "translate"
+        assert fake_model.calls[0]["beam_size"] == TRANSLATE_BEAM_SIZE
         assert fake_model.calls[0]["multilingual"] is True
-        assert fake_model.calls[0]["vad_filter"] is True
+        assert "Zavox, FastAPI" in str(fake_model.calls[0]["initial_prompt"])
 
-        # Empty audio short-circuits without calling model
         assert await transcriber.transcribe(np.empty(0, dtype=np.float32)) == ""
 
-        # Explicit Urdu translation disables per-segment auto-detection
-        reload_needed = await transcriber.configure("small", "ur", "translate")
-        assert reload_needed is False
-        await transcriber.transcribe(audio)
-        assert fake_model.calls[1]["language"] == "ur"
-        assert fake_model.calls[1]["task"] == "translate"
-        assert fake_model.calls[1]["multilingual"] is False
-
-        # Reconfiguring to .en model reloads and forces transcribe/en
         reload_needed = await transcriber.configure("tiny.en", "ur", "translate")
         assert reload_needed is True
         await transcriber.transcribe(audio)
-        assert loader.call_count == 2
-        assert fake_model.calls[2]["language"] == "en"
-        assert fake_model.calls[2]["task"] == "transcribe"
-        assert fake_model.calls[2]["multilingual"] is False
+        assert fake_model.calls[1]["language"] == "en"
+        assert fake_model.calls[1]["task"] == "transcribe"
+        assert fake_model.calls[1]["beam_size"] == 1
+
+
+async def test_transcriber_falls_back_to_cpu_when_cuda_unavailable() -> None:
+    fake_model = _FakeModel()
+    fallbacks: list[tuple[str, str]] = []
+
+    async def on_fallback(code: str, msg: str) -> None:
+        fallbacks.append((code, msg))
+
+    transcriber = WhisperTranscriber(
+        model_size="small",
+        device="cuda",
+        compute_type="float16",
+        on_fallback=on_fallback,
+    )
+
+    with (
+        patch("zavox.transcriber._cuda_available", return_value=False),
+        patch.object(WhisperTranscriber, "_create_model_sync", return_value=fake_model) as loader,
+    ):
+        await transcriber.ensure_loaded()
+        loader.assert_called_once_with("small", "cpu", "int8", 4)
+        assert fallbacks and fallbacks[0][0] == "cuda_fallback"

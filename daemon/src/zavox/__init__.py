@@ -1,4 +1,4 @@
-"""whisper-ptt background daemon package."""
+"""Zavox local push-to-talk voice dictation & translation daemon."""
 
 from __future__ import annotations
 

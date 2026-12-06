@@ -1,32 +1,35 @@
-"""Session D-Bus interface bridging GNOME Shell extension and WhisperPttController."""
+"""Session D-Bus interface bridging GNOME Shell extension and ZavoxController."""
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from dbus_fast import DBusError, ErrorType
 from dbus_fast.service import ServiceInterface, dbus_method, dbus_signal
 
-from whisper_ptt.config import ConfigError
-from whisper_ptt.controller import WhisperPttController
+from zavox.config import ConfigError
+from zavox.controller import ZavoxController
 
 if TYPE_CHECKING:
-    # WHY: dbus-fast requires DBus signature strings ('s', 'b', 'ss', 'ssss')
+    # WHY: dbus-fast requires DBus signature strings ('s', 'b', 'd', 'as', etc.)
     # as runtime annotations; defining them under TYPE_CHECKING keeps mypy strict clean.
     s = str
     b = bool
+    d = float
+    as_ = list[str]
     ss = list[str]
     ssss = list[str]
 
-DBUS_NAME = "com.github.ibadatali86.WhisperPtt"
-DBUS_PATH = "/com/github/ibadatali86/WhisperPtt"
-DBUS_IFACE = "com.github.ibadatali86.WhisperPtt"
+DBUS_NAME = "com.github.ibadatali86.Zavox"
+DBUS_PATH = "/com/github/ibadatali86/Zavox"
+DBUS_IFACE = "com.github.ibadatali86.Zavox"
 
 
-class WhisperPttDBusInterface(ServiceInterface):
-    """D-Bus service exposing push-to-talk control methods and status signals."""
+class ZavoxDBusInterface(ServiceInterface):
+    """D-Bus service exposing dictation control methods and status signals."""
 
-    def __init__(self, controller: WhisperPttController) -> None:
+    def __init__(self, controller: ZavoxController) -> None:
         super().__init__(DBUS_IFACE)
         self._controller = controller
 
@@ -63,11 +66,34 @@ class WhisperPttDBusInterface(ServiceInterface):
         hotkey: "s",
         language: "s",
         task: "s",
+        max_recording_seconds: "d",
+        activation_mode: "s",
+        device: "s",
+        compute_type: "s",
+        custom_vocabulary: "as",  # type: ignore[valid-type]
+        corrections_json: "s",
     ) -> "b":
-        """Validate and apply model, hotkey, language, and task configuration."""
+        """Validate and apply full runtime configuration over D-Bus."""
         try:
-            return await self._controller.update_config(model_size, hotkey, language, task)
-        except ConfigError as exc:
+            corrections: dict[str, str] | None = None
+            if corrections_json.strip():
+                parsed = json.loads(corrections_json)
+                if not isinstance(parsed, dict):
+                    raise ConfigError("corrections_json must decode to a JSON object")
+                corrections = parsed
+            return await self._controller.update_config(
+                model_size=model_size,
+                hotkey=hotkey,
+                language=language,
+                task=task,
+                max_recording_seconds=max_recording_seconds,
+                activation_mode=activation_mode,
+                device=device,
+                compute_type=compute_type,
+                custom_vocabulary=custom_vocabulary,
+                corrections=corrections,
+            )
+        except (ConfigError, json.JSONDecodeError) as exc:
             raise DBusError(ErrorType.INVALID_ARGS, str(exc)) from exc
 
     @dbus_signal()

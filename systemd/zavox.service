@@ -1,11 +1,11 @@
 [Unit]
-Description=Whisper PTT local faster-whisper push-to-talk daemon
+Description=Zavox local faster-whisper push-to-talk dictation daemon
 After=graphical-session.target pipewire.service pipewire-pulse.service
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/share/whisper-ptt/.venv/bin/whisper-ptt-daemon --prewarm
+ExecStart=%h/.local/share/zavox/.venv/bin/zavox-daemon --prewarm
 Restart=on-failure
 RestartSec=3
 StandardOutput=journal

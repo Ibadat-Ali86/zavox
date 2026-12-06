@@ -1,9 +1,0 @@
-{
-  "uuid": "whisper-ptt@ibadat-ali86.github.io",
-  "name": "Whisper PTT",
-  "description": "Local push-to-talk voice dictation powered by faster-whisper. Hold your hotkey to speak, release to paste into any app or AI agent.",
-  "shell-version": ["46"],
-  "url": "https://github.com/Ibadat-Ali86/whisper-ptt",
-  "settings-schema": "org.gnome.shell.extensions.whisper-ptt",
-  "version": 1
-}

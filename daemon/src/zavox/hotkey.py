@@ -53,27 +53,43 @@ def discover_devices_for_key(target_keycode: int) -> list[InputDev]:
 
 
 class HotkeyMonitor:
-    """Monitors matching evdev keyboards for press/release of a single configured key."""
+    """Monitors matching evdev keyboards in hold-to-talk or toggle activation mode."""
 
     def __init__(
         self,
         key_name: str,
         on_press: Callable[[], Awaitable[object]],
         on_release: Callable[[], Awaitable[object]],
+        activation_mode: str = "hold",
+        is_recording: Callable[[], bool] | None = None,
     ) -> None:
         self._key_name = key_name
         self._keycode = resolve_keycode(key_name)
         self._on_press = on_press
         self._on_release = on_release
+        self._activation_mode = activation_mode
+        self._is_recording = is_recording
         self._devices: list[InputDev] = []
         self._tasks: list[asyncio.Task[None]] = []
         self._pressed = False
+        self._toggle_active = False
         self._lock = asyncio.Lock()
 
     @property
     def key_name(self) -> str:
         """Return currently active evdev key name."""
         return self._key_name
+
+    @property
+    def activation_mode(self) -> str:
+        """Return currently active trigger mode ('hold' or 'toggle')."""
+        return self._activation_mode
+
+    def set_activation_mode(self, mode: str) -> None:
+        """Switch between 'hold' and 'toggle' activation modes."""
+        self._activation_mode = mode
+        self._pressed = False
+        self._toggle_active = False
 
     async def start(self) -> int:
         """Open matching keyboard devices and start async event loops."""
@@ -90,9 +106,10 @@ class HotkeyMonitor:
                 asyncio.create_task(self._watch_device(dev)) for dev in self._devices
             ]
             logger.info(
-                "Monitoring %d input device(s) for %s",
+                "Monitoring %d input device(s) for %s (%s)",
                 len(self._devices),
                 self._key_name,
+                self._activation_mode,
                 extra={"operation": "hotkey_start"},
             )
             return len(self._devices)
@@ -106,6 +123,7 @@ class HotkeyMonitor:
         self._key_name = key_name
         self._keycode = new_code
         self._pressed = False
+        self._toggle_active = False
         return await self.start()
 
     async def stop(self) -> None:
@@ -114,9 +132,23 @@ class HotkeyMonitor:
             await self._stop_locked()
 
     async def handle_key_event(self, code: int, value: int) -> None:
-        """Process a single EV_KEY event, deduplicating key repeats and edges."""
+        """Process a single EV_KEY event according to hold or toggle mode."""
         if code != self._keycode or value == KEY_REPEAT:
             return
+
+        if self._activation_mode == "toggle":
+            if value == KEY_PRESS:
+                active = (
+                    self._is_recording() if self._is_recording is not None else self._toggle_active
+                )
+                if active:
+                    self._toggle_active = False
+                    await self._on_release()
+                else:
+                    self._toggle_active = True
+                    await self._on_press()
+            return
+
         if value == KEY_PRESS and not self._pressed:
             self._pressed = True
             await self._on_press()
@@ -151,6 +183,7 @@ class HotkeyMonitor:
             self._close_device(dev)
         self._devices.clear()
         self._pressed = False
+        self._toggle_active = False
 
     @staticmethod
     def _close_device(device: InputDev) -> None:

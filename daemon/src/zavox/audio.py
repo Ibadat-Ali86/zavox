@@ -61,6 +61,10 @@ class AudioRecorder:
         """Return True while an active capture subprocess is running."""
         return self._process is not None
 
+    def set_max_duration(self, max_duration_seconds: float) -> None:
+        """Update the maximum recording byte cap for subsequent captures."""
+        self._max_bytes = int(max_duration_seconds * SAMPLE_RATE_HZ * CHANNELS * BYTES_PER_SAMPLE)
+
     async def start(self) -> None:
         """Start capturing microphone audio via parecord."""
         async with self._lock:

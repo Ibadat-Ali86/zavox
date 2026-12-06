@@ -1,4 +1,4 @@
-.whisper-ptt-pill {
+.zavox-pill {
     background-color: rgba(20, 22, 28, 0.94);
     border: 1.5px solid rgba(255, 255, 255, 0.16);
     border-radius: 999px;
@@ -7,107 +7,107 @@
     spacing: 10px;
 }
 
-.whisper-ptt-pill-listening {
+.zavox-pill-listening {
     border-color: rgba(239, 68, 68, 0.95);
     background-color: rgba(32, 18, 22, 0.95);
 }
 
-.whisper-ptt-pill-transcribing {
+.zavox-pill-transcribing {
     border-color: rgba(59, 130, 246, 0.95);
     background-color: rgba(18, 25, 38, 0.95);
 }
 
-.whisper-ptt-pill-ready {
+.zavox-pill-ready {
     border-color: rgba(34, 197, 94, 0.95);
     background-color: rgba(18, 32, 24, 0.95);
 }
 
-.whisper-ptt-pill-error {
+.zavox-pill-error {
     border-color: rgba(245, 158, 11, 0.95);
     background-color: rgba(34, 26, 16, 0.95);
 }
 
-.whisper-ptt-pill-dot {
+.zavox-pill-dot {
     width: 9px;
     height: 9px;
     border-radius: 999px;
     background-color: #ef4444;
 }
 
-.whisper-ptt-pill-icon {
+.zavox-pill-icon {
     icon-size: 16px;
     color: #f8fafc;
 }
 
-.whisper-ptt-pill-icon-listening {
+.zavox-pill-icon-listening {
     color: #f87171;
 }
 
-.whisper-ptt-pill-icon-transcribing {
+.zavox-pill-icon-transcribing {
     color: #60a5fa;
 }
 
-.whisper-ptt-pill-icon-ready {
+.zavox-pill-icon-ready {
     color: #4ade80;
 }
 
-.whisper-ptt-pill-icon-error {
+.zavox-pill-icon-error {
     color: #fbbf24;
 }
 
-.whisper-ptt-eq-box {
+.zavox-eq-box {
     spacing: 3px;
     height: 16px;
 }
 
-.whisper-ptt-eq-bar {
+.zavox-eq-bar {
     width: 3px;
     border-radius: 2px;
     background-color: #f87171;
 }
 
-.whisper-ptt-pill-label {
+.zavox-pill-label {
     color: #f8fafc;
     font-size: 13px;
     font-weight: 600;
 }
 
-.whisper-ptt-panel-box {
+.zavox-panel-box {
     spacing: 6px;
     padding: 2px 6px;
     border-radius: 999px;
 }
 
-.whisper-ptt-panel-active-listening {
+.zavox-panel-active-listening {
     background-color: rgba(239, 68, 68, 0.22);
     border: 1px solid rgba(239, 68, 68, 0.55);
 }
 
-.whisper-ptt-panel-active-transcribing {
+.zavox-panel-active-transcribing {
     background-color: rgba(59, 130, 246, 0.22);
     border: 1px solid rgba(59, 130, 246, 0.55);
 }
 
-.whisper-ptt-panel-dot {
+.zavox-panel-dot {
     width: 7px;
     height: 7px;
     border-radius: 999px;
     background-color: #ef4444;
 }
 
-.whisper-ptt-panel-label {
+.zavox-panel-label {
     font-size: 12px;
     font-weight: 600;
 }
 
-.whisper-ptt-panel-listening {
+.zavox-panel-listening {
     color: #f87171;
 }
 
-.whisper-ptt-panel-transcribing {
+.zavox-panel-transcribing {
     color: #60a5fa;
 }
 
-.whisper-ptt-panel-offline {
+.zavox-panel-offline {
     opacity: 0.5;
 }

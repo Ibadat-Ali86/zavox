@@ -1,4 +1,4 @@
-"""Structured JSON logging configuration for the whisper-ptt daemon."""
+"""Structured JSON logging configuration for the Zavox daemon."""
 
 from __future__ import annotations
 

@@ -35,7 +35,7 @@ jobs:
 
       - name: Validate GNOME GSettings schema and extension JS syntax
         run: |
-          glib-compile-schemas --strict extension/whisper-ptt@ibadat-ali86.github.io/schemas/
-          node --check extension/whisper-ptt@ibadat-ali86.github.io/constants.js
-          node --check extension/whisper-ptt@ibadat-ali86.github.io/extension.js
-          node --check extension/whisper-ptt@ibadat-ali86.github.io/prefs.js
+          glib-compile-schemas --strict extension/zavox@ibadat-ali86.github.io/schemas/
+          node --check extension/zavox@ibadat-ali86.github.io/constants.js
+          node --check extension/zavox@ibadat-ali86.github.io/extension.js
+          node --check extension/zavox@ibadat-ali86.github.io/prefs.js

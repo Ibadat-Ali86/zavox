@@ -1,7 +1,7 @@
 [project]
-name = "whisper-ptt"
+name = "zavox"
 version = "0.1.0"
-description = "Push-to-talk local voice dictation daemon (faster-whisper) and GNOME Shell 46 extension for Ubuntu Wayland"
+description = "Local push-to-talk voice dictation & translation daemon (faster-whisper) and GNOME Shell extension for Linux"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12,<3.13"
@@ -21,14 +21,14 @@ dev = [
 ]
 
 [project.scripts]
-whisper-ptt-daemon = "whisper_ptt.main:cli_entrypoint"
+zavox-daemon = "zavox.main:cli_entrypoint"
 
 [build-system]
 requires = ["hatchling>=1.25.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["daemon/src/whisper_ptt"]
+packages = ["daemon/src/zavox"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -43,7 +43,7 @@ src = ["daemon/src", "tests"]
 select = ["E", "F", "I", "UP", "B", "SIM", "ANN"]
 
 [tool.ruff.lint.per-file-ignores]
-"daemon/src/whisper_ptt/dbus_service.py" = ["F821", "UP037"]
+"daemon/src/zavox/dbus_service.py" = ["F722", "F821", "UP037"]
 
 [tool.mypy]
 python_version = "3.12"

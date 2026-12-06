@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import numpy as np
 
-from whisper_ptt.audio import (
+from zavox.audio import (
     AudioCaptureError,
     AudioRecorder,
     duration_seconds_for_bytes,
@@ -32,9 +32,15 @@ def test_pcm16_to_float32_empty() -> None:
 
 
 def test_duration_seconds_for_bytes() -> None:
-    # 16000 Hz * 1 channel * 2 bytes = 32000 bytes/sec
     assert duration_seconds_for_bytes(32_000) == 1.0
     assert duration_seconds_for_bytes(8_000) == 0.25
+
+
+def test_set_max_duration_updates_byte_cap() -> None:
+    recorder = AudioRecorder(max_duration_seconds=120.0)
+    assert recorder._max_bytes == 120 * 32_000
+    recorder.set_max_duration(300.0)
+    assert recorder._max_bytes == 300 * 32_000
 
 
 async def test_audio_recorder_missing_parecord_raises() -> None:
@@ -81,7 +87,6 @@ async def test_audio_recorder_short_clip_returns_none() -> None:
 
 
 async def test_audio_recorder_valid_clip_returns_float32() -> None:
-    # 0.5 seconds at 16kHz s16le = 8000 samples = 16000 bytes
     pcm = np.full(8000, 16384, dtype=np.int16).tobytes()
 
     class FakeStdout:
