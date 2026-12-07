@@ -13,10 +13,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install system packages for GNOME schema and JS checks
+      - name: Install system packages for GNOME schema, D-Bus, and JS checks
         run: |
           sudo apt-get update
-          sudo apt-get install -y libglib2.0-dev-bin nodejs
+          sudo apt-get install -y libglib2.0-dev-bin nodejs dbus
 
       - name: Install uv
         uses: astral-sh/setup-uv@v4
@@ -25,7 +25,7 @@ jobs:
         run: uv sync --group dev
 
       - name: Run unit and D-Bus contract tests
-        run: uv run pytest -v
+        run: dbus-run-session -- uv run pytest -v
 
       - name: Run Ruff linter
         run: uv run ruff check daemon tests
