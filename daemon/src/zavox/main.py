@@ -78,10 +78,18 @@ async def run_daemon(
         if controller_holder:
             await controller_holder[0].stop_recording()
 
+    async def on_audio_chunk(chunk: object) -> None:
+        if controller_holder:
+            import numpy as np
+
+            if isinstance(chunk, np.ndarray):
+                await controller_holder[0].enqueue_audio_chunk(chunk)
+
     recorder = AudioRecorder(
         max_duration_seconds=config.max_recording_seconds,
         min_duration_seconds=config.min_recording_seconds,
         on_limit_reached=on_audio_cap,
+        on_chunk=on_audio_chunk,
     )
     transcriber = WhisperTranscriber(
         model_size=config.model_size,

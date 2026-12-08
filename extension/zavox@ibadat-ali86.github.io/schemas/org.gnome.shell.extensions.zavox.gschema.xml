@@ -17,7 +17,7 @@
       <description>Safety cap for a single dictation clip (60s to 300s).</description>
     </key>
     <key name="model-size" type="s">
-      <default>'medium'</default>
+      <default>'small'</default>
       <summary>Whisper model size</summary>
       <description>faster-whisper model identifier (medium recommended for Urdu/Hindi, small for fast CPU).</description>
     </key>

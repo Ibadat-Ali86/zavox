@@ -51,7 +51,7 @@ async def test_dbus_interface_rpc_roundtrip(tmp_path: Path) -> None:
         proxy = client_bus.get_proxy_object(bus_name, DBUS_PATH, introspection)
         remote = proxy.get_interface(DBUS_IFACE)
 
-        assert await remote.call_get_status() == ["idle", "medium", "KEY_RIGHTALT", ""]  # type: ignore[attr-defined]
+        assert await remote.call_get_status() == ["idle", "small", "KEY_RIGHTALT", ""]  # type: ignore[attr-defined]
         assert await remote.call_set_config(  # type: ignore[attr-defined]
             "small",
             "KEY_F9",

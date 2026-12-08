@@ -123,3 +123,18 @@ async def test_controller_updates_max_duration_and_rejects_invalid_model(tmp_pat
 
     with pytest.raises(ConfigError):
         await ctrl.update_config("invalid-model", "KEY_RIGHTALT", "en")
+
+
+async def test_controller_streams_and_joins_multiple_chunks(tmp_path: Path) -> None:
+    tail = np.ones(1600, dtype=np.float32)
+    ctrl, _states, transcripts, errors = _make_controller(tmp_path, audio_return=tail)
+    ctrl._transcriber.transcribe = AsyncMock(side_effect=["First part.", "Second part."])
+
+    assert await ctrl.start_recording() is True
+    await ctrl.enqueue_audio_chunk(np.ones(3200, dtype=np.float32))
+    assert await ctrl.stop_recording() is True
+
+    assert errors == []
+    assert transcripts == ["First part. Second part."]
+    assert ctrl._transcriber.transcribe.call_count == 2
+    assert ctrl._transcriber.transcribe.call_args_list[1].kwargs["context_prefix"] == "First part."

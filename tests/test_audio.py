@@ -8,11 +8,21 @@ from unittest.mock import AsyncMock, patch
 import numpy as np
 
 from zavox.audio import (
+    SILENCE_WINDOW_BYTES,
     AudioCaptureError,
     AudioRecorder,
     duration_seconds_for_bytes,
+    is_trailing_silence,
     pcm16_to_float32,
 )
+
+
+def test_is_trailing_silence_distinguishes_silence_and_speech() -> None:
+    silent = bytes(SILENCE_WINDOW_BYTES)
+    assert is_trailing_silence(silent) is True
+    loud = np.full(SILENCE_WINDOW_BYTES // 2, 10_000, dtype=np.int16).tobytes()
+    assert is_trailing_silence(loud) is False
+    assert is_trailing_silence(b"\x00\x00" * 10) is False
 
 
 def test_pcm16_to_float32_normalizes_and_handles_odd_bytes() -> None:

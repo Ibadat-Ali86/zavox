@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MODEL_SIZE = "medium"
+DEFAULT_MODEL_SIZE = "small"
 DEFAULT_HOTKEY = "KEY_RIGHTALT"
 DEFAULT_LANGUAGE = "auto"
 DEFAULT_TASK = "translate"

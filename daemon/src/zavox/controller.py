@@ -1,11 +1,14 @@
-"""Core dictation orchestration state machine decoupled from D-Bus."""
+"""Core dictation orchestration state machine with background chunked inference."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+
+import numpy as np
 
 from zavox.audio import AudioCaptureError, AudioRecorder
 from zavox.config import (
@@ -35,7 +38,7 @@ async def _noop_one(_a: str) -> None:
 
 
 class ZavoxController:
-    """Coordinates audio capture, faster-whisper inference, corrections, and config."""
+    """Coordinates audio capture, streaming chunk transcription, corrections, and config."""
 
     def __init__(
         self,
@@ -62,6 +65,8 @@ class ZavoxController:
         self._state = "idle"
         self._last_error = ""
         self._op_lock = asyncio.Lock()
+        self._chunk_queue: asyncio.Queue[np.ndarray | None] | None = None
+        self._chunk_worker_task: asyncio.Task[list[str]] | None = None
 
     def attach_hotkey_monitor(self, monitor: HotkeyMonitor) -> None:
         """Attach hotkey monitor so runtime config updates can rebind keys/modes."""
@@ -87,6 +92,11 @@ class ZavoxController:
         """Return the most recent error message, or empty string."""
         return self._last_error
 
+    async def enqueue_audio_chunk(self, chunk: np.ndarray) -> None:
+        """Queue a completed audio chunk for background transcription while still recording."""
+        if self._chunk_queue is not None:
+            await self._chunk_queue.put(chunk)
+
     async def prewarm(self) -> None:
         """Preload the configured Whisper model in the background."""
         async with self._op_lock:
@@ -104,13 +114,19 @@ class ZavoxController:
                 await self._set_state("idle", self._last_error)
 
     async def start_recording(self) -> bool:
-        """Transition idle -> listening and begin in-memory audio capture."""
+        """Transition idle -> listening and start background chunk worker."""
         async with self._op_lock:
             if self._state != "idle":
                 return False
+
+            queue: asyncio.Queue[np.ndarray | None] = asyncio.Queue()
+            self._chunk_queue = queue
+            self._chunk_worker_task = asyncio.create_task(self._run_chunk_worker(queue))
+
             try:
                 await self._recorder.start()
             except AudioCaptureError as exc:
+                await self._abort_chunk_worker()
                 self._last_error = str(exc)
                 logger.error("Failed to start capture: %s", exc, extra={"operation": "start"})
                 await self._on_error("audio_error", str(exc))
@@ -122,19 +138,35 @@ class ZavoxController:
             return True
 
     async def stop_recording(self) -> bool:
-        """Stop capture, run inference, apply corrections, emit transcript, and return to idle."""
+        """Stop capture, drain background chunk worker, apply corrections, and emit."""
         async with self._op_lock:
             if self._state != "listening":
                 return False
 
-            audio = await self._recorder.stop()
-            if audio is None:
+            tail = await self._recorder.stop()
+            queue = self._chunk_queue
+            worker = self._chunk_worker_task
+            self._chunk_queue = None
+            self._chunk_worker_task = None
+
+            if tail is None:
+                if worker is not None:
+                    worker.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await worker
                 await self._set_state("idle", "")
                 return False
 
             await self._set_state("transcribing", "")
             try:
-                raw_text = await self._transcriber.transcribe(audio)
+                if queue is not None and worker is not None:
+                    if tail.size > 0:
+                        await queue.put(tail)
+                    await queue.put(None)
+                    parts = await worker
+                    raw_text = " ".join(parts).strip()
+                else:
+                    raw_text = await self._transcriber.transcribe(tail)
             except TranscriptionError as exc:
                 self._last_error = str(exc)
                 logger.error("Transcription failed: %s", exc, extra={"operation": "transcribe"})
@@ -149,11 +181,12 @@ class ZavoxController:
             return True
 
     async def cancel_recording(self) -> bool:
-        """Discard active recording and return immediately to idle."""
+        """Discard active recording and abort any in-flight chunk worker."""
         async with self._op_lock:
             if self._state != "listening":
                 return False
             await self._recorder.cancel()
+            await self._abort_chunk_worker()
             await self._set_state("idle", "")
             return True
 
@@ -236,6 +269,29 @@ class ZavoxController:
         if reload_needed:
             asyncio.create_task(self.prewarm())
         return True
+
+    async def _run_chunk_worker(self, queue: asyncio.Queue[np.ndarray | None]) -> list[str]:
+        parts: list[str] = []
+        last_tail = ""
+        while True:
+            chunk = await queue.get()
+            if chunk is None:
+                break
+            text = await self._transcriber.transcribe(chunk, context_prefix=last_tail)
+            cleaned = text.strip()
+            if cleaned:
+                parts.append(cleaned)
+                last_tail = cleaned
+        return parts
+
+    async def _abort_chunk_worker(self) -> None:
+        worker = self._chunk_worker_task
+        self._chunk_queue = None
+        self._chunk_worker_task = None
+        if worker is not None:
+            worker.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await worker
 
     async def _set_state(self, state: str, detail: str) -> None:
         self._state = state

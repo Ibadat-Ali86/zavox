@@ -13,7 +13,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 DEFAULT_BEAM_SIZE = 1
-TRANSLATE_BEAM_SIZE = 5
+TRANSLATE_BEAM_SIZE = 2
 VAD_MIN_SILENCE_MS = 300
 TRANSLATE_INITIAL_PROMPT = (
     "Hinglish, Urdu, and technical AI-coding prompt in clear English: "
@@ -156,7 +156,7 @@ class WhisperTranscriber:
                 return
             await self._load_locked()
 
-    async def transcribe(self, audio: np.ndarray) -> str:
+    async def transcribe(self, audio: np.ndarray, context_prefix: str = "") -> str:
         """Transcribe or translate 16 kHz float32 mono audio into cleaned text."""
         if audio.size == 0:
             return ""
@@ -175,8 +175,9 @@ class WhisperTranscriber:
                 else (None if self._language == "auto" else self._language)
             )
             effective_task = "transcribe" if is_english_only else self._task
-            multilingual_seg = (not is_english_only) and (lang_arg is None)
             prompt = build_initial_prompt(effective_task, self._custom_vocabulary)
+            if context_prefix:
+                prompt = f"{prompt or ''} {context_prefix[-160:]}".strip()
 
             started = time.monotonic()
             try:
@@ -186,7 +187,7 @@ class WhisperTranscriber:
                     audio,
                     lang_arg,
                     effective_task,
-                    multilingual_seg,
+                    False,
                     prompt,
                 )
             except Exception as exc:

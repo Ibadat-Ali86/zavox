@@ -1,4 +1,4 @@
-"""In-memory 16 kHz mono PCM audio capture via parecord."""
+"""In-memory 16 kHz mono PCM audio capture with pause-aware chunk streaming."""
 
 from __future__ import annotations
 
@@ -15,9 +15,17 @@ logger = logging.getLogger(__name__)
 SAMPLE_RATE_HZ = 16_000
 CHANNELS = 1
 BYTES_PER_SAMPLE = 2
+BYTES_PER_SECOND = SAMPLE_RATE_HZ * CHANNELS * BYTES_PER_SAMPLE
 INT16_SCALE = 32768.0
 READ_CHUNK_BYTES = 4096
 STOP_TIMEOUT_SECONDS = 2.0
+
+MIN_CHUNK_SECONDS = 10.0
+MAX_CHUNK_SECONDS = 20.0
+MIN_CHUNK_BYTES = int(MIN_CHUNK_SECONDS * BYTES_PER_SECOND)
+MAX_CHUNK_BYTES = int(MAX_CHUNK_SECONDS * BYTES_PER_SECOND)
+SILENCE_WINDOW_BYTES = int(0.4 * BYTES_PER_SECOND)
+SILENCE_RMS_THRESHOLD = 0.015
 
 
 class AudioCaptureError(RuntimeError):
@@ -35,25 +43,38 @@ def pcm16_to_float32(pcm_bytes: bytes) -> np.ndarray:
 
 def duration_seconds_for_bytes(byte_count: int) -> float:
     """Return recording duration in seconds for raw 16 kHz s16le mono bytes."""
-    bytes_per_second = SAMPLE_RATE_HZ * CHANNELS * BYTES_PER_SAMPLE
-    return byte_count / float(bytes_per_second)
+    return byte_count / float(BYTES_PER_SECOND)
+
+
+def is_trailing_silence(pcm_bytes: bytes) -> bool:
+    """Return True if the trailing audio window is below the silence RMS threshold."""
+    if len(pcm_bytes) < SILENCE_WINDOW_BYTES:
+        return False
+    tail = pcm16_to_float32(pcm_bytes[-SILENCE_WINDOW_BYTES:])
+    if tail.size == 0:
+        return False
+    rms = float(np.sqrt(np.mean(tail * tail)))
+    return rms < SILENCE_RMS_THRESHOLD
 
 
 class AudioRecorder:
-    """Captures microphone audio into memory without writing audio files to disk."""
+    """Captures microphone audio into memory and optionally streams chunks on pauses."""
 
     def __init__(
         self,
         max_duration_seconds: float = 120.0,
         min_duration_seconds: float = 0.25,
         on_limit_reached: Callable[[], Awaitable[None]] | None = None,
+        on_chunk: Callable[[np.ndarray], Awaitable[None]] | None = None,
     ) -> None:
-        self._max_bytes = int(max_duration_seconds * SAMPLE_RATE_HZ * CHANNELS * BYTES_PER_SAMPLE)
+        self._max_bytes = int(max_duration_seconds * BYTES_PER_SECOND)
         self._min_duration_seconds = min_duration_seconds
         self._on_limit_reached = on_limit_reached
+        self._on_chunk = on_chunk
         self._process: asyncio.subprocess.Process | None = None
         self._reader_task: asyncio.Task[None] | None = None
         self._buffer = bytearray()
+        self._total_bytes = 0
         self._lock = asyncio.Lock()
 
     @property
@@ -63,7 +84,7 @@ class AudioRecorder:
 
     def set_max_duration(self, max_duration_seconds: float) -> None:
         """Update the maximum recording byte cap for subsequent captures."""
-        self._max_bytes = int(max_duration_seconds * SAMPLE_RATE_HZ * CHANNELS * BYTES_PER_SAMPLE)
+        self._max_bytes = int(max_duration_seconds * BYTES_PER_SECOND)
 
     async def start(self) -> None:
         """Start capturing microphone audio via parecord."""
@@ -76,6 +97,7 @@ class AudioRecorder:
                 raise AudioCaptureError("parecord executable not found in PATH")
 
             self._buffer = bytearray()
+            self._total_bytes = 0
             self._process = await asyncio.create_subprocess_exec(
                 parecord_bin,
                 "--raw",
@@ -89,7 +111,7 @@ class AudioRecorder:
             logger.info("Audio capture started", extra={"operation": "audio_start"})
 
     async def stop(self) -> np.ndarray | None:
-        """Stop capturing and return float32 samples, or None if clip is too short."""
+        """Stop capturing and return remaining float32 tail, or None if clip is too short."""
         async with self._lock:
             proc = self._process
             reader = self._reader_task
@@ -105,9 +127,11 @@ class AudioRecorder:
                 await reader
 
         raw = bytes(self._buffer)
+        total = self._total_bytes
         self._buffer = bytearray()
+        self._total_bytes = 0
 
-        duration = duration_seconds_for_bytes(len(raw))
+        duration = duration_seconds_for_bytes(total)
         logger.info(
             "Audio capture stopped (duration=%.2fs)",
             duration,
@@ -133,6 +157,7 @@ class AudioRecorder:
             with contextlib.suppress(asyncio.CancelledError):
                 await reader
         self._buffer = bytearray()
+        self._total_bytes = 0
 
     async def _read_loop(self) -> None:
         proc = self._process
@@ -144,12 +169,16 @@ class AudioRecorder:
             chunk = await proc.stdout.read(READ_CHUNK_BYTES)
             if not chunk:
                 break
-            remaining = self._max_bytes - len(self._buffer)
+            remaining = self._max_bytes - self._total_bytes
             if remaining <= 0:
                 limit_hit = True
                 break
-            self._buffer.extend(chunk[:remaining])
-            if len(self._buffer) >= self._max_bytes:
+            accepted = chunk[:remaining]
+            self._buffer.extend(accepted)
+            self._total_bytes += len(accepted)
+
+            await self._maybe_flush_chunk()
+            if self._total_bytes >= self._max_bytes:
                 limit_hit = True
                 break
 
@@ -159,6 +188,20 @@ class AudioRecorder:
                 extra={"operation": "audio_cap"},
             )
             asyncio.create_task(self._invoke_limit_callback())
+
+    async def _maybe_flush_chunk(self) -> None:
+        if self._on_chunk is None:
+            return
+        buf_len = len(self._buffer)
+        if buf_len < MIN_CHUNK_BYTES:
+            return
+        should_flush = buf_len >= MAX_CHUNK_BYTES or is_trailing_silence(bytes(self._buffer))
+        if not should_flush:
+            return
+        samples = pcm16_to_float32(bytes(self._buffer))
+        self._buffer.clear()
+        if samples.size > 0:
+            await self._on_chunk(samples)
 
     async def _invoke_limit_callback(self) -> None:
         if self._on_limit_reached is not None:

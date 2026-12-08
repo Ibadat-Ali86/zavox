@@ -36,14 +36,15 @@ async def test_transcriber_translates_with_beam5_and_vocabulary() -> None:
 
     with patch.object(WhisperTranscriber, "_create_model_sync", return_value=fake_model) as loader:
         audio = np.ones(1600, dtype=np.float32) * 0.1
-        text = await transcriber.transcribe(audio)
+        text = await transcriber.transcribe(audio, context_prefix="previous sentence")
         assert text == "Hello world!"
         loader.assert_called_once_with("medium", "cpu", "int8", 4)
         assert fake_model.calls[0]["language"] is None
         assert fake_model.calls[0]["task"] == "translate"
         assert fake_model.calls[0]["beam_size"] == TRANSLATE_BEAM_SIZE
-        assert fake_model.calls[0]["multilingual"] is True
+        assert fake_model.calls[0]["multilingual"] is False
         assert "Zavox, FastAPI" in str(fake_model.calls[0]["initial_prompt"])
+        assert "previous sentence" in str(fake_model.calls[0]["initial_prompt"])
 
         assert await transcriber.transcribe(np.empty(0, dtype=np.float32)) == ""
 

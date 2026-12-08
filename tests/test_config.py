@@ -22,7 +22,7 @@ from zavox.config import (
 
 def test_validate_config_defaults() -> None:
     cfg = validate_config({})
-    assert cfg.model_size == "medium"
+    assert cfg.model_size == "small"
     assert cfg.hotkey == "KEY_RIGHTALT"
     assert cfg.language == "auto"
     assert cfg.task == "translate"
