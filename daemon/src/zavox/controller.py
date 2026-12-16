@@ -51,6 +51,7 @@ class ZavoxController:
         on_state_changed: StateCallback | None = None,
         on_transcript_ready: TranscriptCallback | None = None,
         on_error: ErrorCallback | None = None,
+        on_partial_transcript: TranscriptCallback | None = None,
     ) -> None:
         self._config = config
         self._recorder = recorder
@@ -62,11 +63,12 @@ class ZavoxController:
         self._on_state_changed = on_state_changed or _noop_two
         self._on_transcript_ready = on_transcript_ready or _noop_one
         self._on_error = on_error or _noop_two
+        self._on_partial_transcript = on_partial_transcript or _noop_one
         self._state = "idle"
         self._last_error = ""
         self._op_lock = asyncio.Lock()
         self._chunk_queue: asyncio.Queue[np.ndarray | None] | None = None
-        self._chunk_worker_task: asyncio.Task[list[str]] | None = None
+        self._chunk_worker_task: asyncio.Task[tuple[list[str], str]] | None = None
 
     def attach_hotkey_monitor(self, monitor: HotkeyMonitor) -> None:
         """Attach hotkey monitor so runtime config updates can rebind keys/modes."""
@@ -158,12 +160,13 @@ class ZavoxController:
                 return False
 
             await self._set_state("transcribing", "")
+            worker_error = ""
             try:
                 if queue is not None and worker is not None:
                     if tail.size > 0:
                         await queue.put(tail)
                     await queue.put(None)
-                    parts = await worker
+                    parts, worker_error = await worker
                     raw_text = " ".join(parts).strip()
                 else:
                     raw_text = await self._transcriber.transcribe(tail)
@@ -174,9 +177,24 @@ class ZavoxController:
                 await self._set_state("idle", "")
                 return False
 
+            # A failed chunk must not discard the dictation: deliver whatever
+            # chunks succeeded, then surface the partial-delivery notice.
+            if worker_error and not raw_text:
+                self._last_error = worker_error
+                logger.error(
+                    "Chunked transcription failed: %s",
+                    worker_error,
+                    extra={"operation": "transcribe"},
+                )
+                await self._on_error("transcription_error", worker_error)
+                await self._set_state("idle", "")
+                return False
+
             final_text = apply_corrections(raw_text, self._corrections)
             self._last_error = ""
             await self._on_transcript_ready(final_text)
+            if worker_error:
+                await self._on_error("partial_transcription", worker_error)
             await self._set_state("idle", "")
             return True
 
@@ -202,6 +220,8 @@ class ZavoxController:
         compute_type: str | None = None,
         custom_vocabulary: list[str] | tuple[str, ...] | None = None,
         corrections: dict[str, str] | None = None,
+        noise_filter: bool | None = None,
+        vad_min_silence_ms: int | None = None,
     ) -> bool:
         """Validate, persist, and apply runtime configuration and corrections."""
         new_cfg = validate_config(
@@ -231,6 +251,14 @@ class ZavoxController:
                     if custom_vocabulary is not None
                     else list(self._config.custom_vocabulary)
                 ),
+                "noise_filter": (
+                    noise_filter if noise_filter is not None else self._config.noise_filter
+                ),
+                "vad_min_silence_ms": (
+                    vad_min_silence_ms
+                    if vad_min_silence_ms is not None
+                    else self._config.vad_min_silence_ms
+                ),
             }
         )
         new_corrections = (
@@ -259,6 +287,8 @@ class ZavoxController:
                 new_cfg.device,
                 new_cfg.compute_type,
                 new_cfg.custom_vocabulary,
+                new_cfg.noise_filter,
+                new_cfg.vad_min_silence_ms,
             )
             self._config = new_cfg
             self._corrections = new_corrections
@@ -270,19 +300,38 @@ class ZavoxController:
             asyncio.create_task(self.prewarm())
         return True
 
-    async def _run_chunk_worker(self, queue: asyncio.Queue[np.ndarray | None]) -> list[str]:
+    async def _run_chunk_worker(
+        self, queue: asyncio.Queue[np.ndarray | None]
+    ) -> tuple[list[str], str]:
+        """Transcribe queued chunks while recording; return (parts, first_error).
+
+        A chunk failure is captured instead of raised so that chunks transcribed
+        before the failure are still delivered as a partial transcript.
+        """
         parts: list[str] = []
         last_tail = ""
+        error = ""
         while True:
             chunk = await queue.get()
             if chunk is None:
                 break
-            text = await self._transcriber.transcribe(chunk, context_prefix=last_tail)
+            try:
+                text = await self._transcriber.transcribe(chunk, context_prefix=last_tail)
+            except TranscriptionError as exc:
+                if not error:
+                    error = str(exc)
+                    logger.error(
+                        "Chunk transcription failed: %s",
+                        exc,
+                        extra={"operation": "transcribe"},
+                    )
+                continue
             cleaned = text.strip()
             if cleaned:
                 parts.append(cleaned)
                 last_tail = cleaned
-        return parts
+                await self._on_partial_transcript(cleaned)
+        return parts, error
 
     async def _abort_chunk_worker(self) -> None:
         worker = self._chunk_worker_task

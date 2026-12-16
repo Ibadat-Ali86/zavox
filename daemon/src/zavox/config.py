@@ -10,6 +10,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from zavox.languages_data import SUPPORTED_LANGUAGES
+
 DEFAULT_MODEL_SIZE = "small"
 DEFAULT_HOTKEY = "KEY_RIGHTALT"
 DEFAULT_LANGUAGE = "auto"
@@ -17,14 +19,18 @@ DEFAULT_TASK = "translate"
 DEFAULT_ACTIVATION_MODE = "hold"
 DEFAULT_DEVICE = "cpu"
 DEFAULT_COMPUTE_TYPE = "int8"
-DEFAULT_CPU_THREADS = 4
+DEFAULT_CPU_THREADS = 0  # 0 = auto-detect from physical CPU count
 DEFAULT_MAX_RECORDING_SECONDS = 120.0
 DEFAULT_MIN_RECORDING_SECONDS = 0.25
+DEFAULT_NOISE_FILTER = True
+DEFAULT_VAD_MIN_SILENCE_MS = 300
 
-MIN_CPU_THREADS = 1
+MIN_CPU_THREADS = 0  # 0 means auto-detect
 MAX_CPU_THREADS = 16
 MIN_RECORDING_CAP_SECONDS = 5.0
 MAX_RECORDING_CAP_SECONDS = 300.0
+MIN_VAD_MIN_SILENCE_MS = 100
+MAX_VAD_MIN_SILENCE_MS = 2000
 MAX_VOCAB_ENTRIES = 50
 MAX_VOCAB_ITEM_LEN = 64
 MAX_CORRECTION_ENTRIES = 200
@@ -59,9 +65,7 @@ ALLOWED_HOTKEYS: frozenset[str] = frozenset(
     }
 )
 
-ALLOWED_LANGUAGES: frozenset[str] = frozenset(
-    {"en", "ur", "hi", "pa", "ps", "sd", "ar", "auto"}
-)
+ALLOWED_LANGUAGES: frozenset[str] = frozenset(SUPPORTED_LANGUAGES) | {"auto"}
 ALLOWED_TASKS: frozenset[str] = frozenset({"transcribe", "translate"})
 ALLOWED_ACTIVATION_MODES: frozenset[str] = frozenset({"hold", "toggle"})
 ALLOWED_DEVICES: frozenset[str] = frozenset({"cpu", "cuda"})
@@ -87,6 +91,8 @@ class DaemonConfig:
     max_recording_seconds: float = DEFAULT_MAX_RECORDING_SECONDS
     min_recording_seconds: float = DEFAULT_MIN_RECORDING_SECONDS
     custom_vocabulary: tuple[str, ...] = ()
+    noise_filter: bool = DEFAULT_NOISE_FILTER
+    vad_min_silence_ms: int = DEFAULT_VAD_MIN_SILENCE_MS
 
 
 def default_config_dir() -> Path:
@@ -204,6 +210,18 @@ def validate_config(raw: dict[str, Any]) -> DaemonConfig:
     ):
         raise ConfigError(f"Invalid cpu_threads: {cpu_threads!r}")
 
+    noise_filter = raw.get("noise_filter", DEFAULT_NOISE_FILTER)
+    if not isinstance(noise_filter, bool):
+        raise ConfigError(f"Invalid noise_filter: {noise_filter!r}")
+
+    vad_min_silence_ms = raw.get("vad_min_silence_ms", DEFAULT_VAD_MIN_SILENCE_MS)
+    if (
+        isinstance(vad_min_silence_ms, bool)
+        or not isinstance(vad_min_silence_ms, int)
+        or not (MIN_VAD_MIN_SILENCE_MS <= vad_min_silence_ms <= MAX_VAD_MIN_SILENCE_MS)
+    ):
+        raise ConfigError(f"Invalid vad_min_silence_ms: {vad_min_silence_ms!r}")
+
     max_sec = raw.get("max_recording_seconds", DEFAULT_MAX_RECORDING_SECONDS)
     if (
         isinstance(max_sec, bool)
@@ -234,6 +252,8 @@ def validate_config(raw: dict[str, Any]) -> DaemonConfig:
         max_recording_seconds=float(max_sec),
         min_recording_seconds=float(min_sec),
         custom_vocabulary=vocab,
+        noise_filter=noise_filter,
+        vad_min_silence_ms=vad_min_silence_ms,
     )
 
 

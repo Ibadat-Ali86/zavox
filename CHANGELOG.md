@@ -1,10 +1,18 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (Unreleased)
 
-- **Background Chunked Streaming**: `AudioRecorder` (`on_chunk`) and `ZavoxController` now flush `10s–20s` speech chunks on natural silence pauses and transcribe them in the background while you are still speaking, passing `context_prefix` across chunks.
+- **World Languages (100)**: Replaced the hardcoded 8-language allowlist with a canonical, tiered manifest (`languages.json`) covering every language the Whisper tokenizer defines (the original 99 plus Cantonese `yue`). The daemon allowlist (`languages_data.py`) and the GNOME extension picker (`languages_gen.js`) are generated from it by `scripts/gen_languages.py`, with a CI drift check. Native names, RTL flags, and per-language prompt biasing included.
+- **Noise Robustness**: New FFT high-pass rumble filter (default on, `noise_filter`) removes sub-80 Hz energy before inference; adaptive noise-floor silence detection replaces the fixed RMS threshold for chunk flushing; `vad-min-silence-ms` (100–2000 ms) is now user-tunable via Preferences and D-Bus; exact-match Whisper-echo hallucination blocklist filters spurious segments ("Thanks for watching!", "Подписывайтесь на канал", …).
+- **Live Partial Transcripts**: New `PartialTranscript` D-Bus signal; completed speech chunks appear in the GNOME OSD pill while you are still speaking.
+- **Partial-on-Error Delivery**: A chunk transcription failure no longer discards the whole dictation — chunks transcribed before the failure are delivered, with a `partial_transcription` error notice.
+- **Chunking Bug Fix**: The force-flush comparison compared buffer *bytes* against `MAX_CHUNK_SECONDS`, so every chunk was flushed at exactly 10 s; it now compares against `MAX_CHUNK_BYTES` and waits up to 20 s for a natural pause.
+- **Auto CPU Threads**: `cpu_threads = 0` (new default) auto-detects from the CPU affinity mask.
+- **Per-language Prompting**: Dictation with a specific language now injects "Spoken language: <Language>" into `initial_prompt` instead of always applying the Hinglish/English prompt.
+- **Packaging**: `requires-python` relaxed to `>=3.12` (3.13+ no longer blocked); GNOME `shell-version` extended to 46–50; extension metadata version 2; STATUS.md cleaned of local paths and token-based publish instructions (PyPI publishing uses Trusted Publishing OIDC).
+- **Background Chunked Streaming**: `AudioRecorder` (`on_chunk`) and `ZavoxController` flush `10s–20s` speech chunks on natural silence pauses and transcribe them in the background while you are still speaking, passing `context_prefix` across chunks.
 - **CPU Latency Tuning**: Set `small` as default CPU model with `TRANSLATE_BEAM_SIZE = 2` and `multilingual=False`, cutting 80s voiceover post-release wait to ~4.7s on CPU.
-- **CI**: Run `pytest` under `dbus-run-session` in `.github/workflows/ci.yml` so D-Bus contract tests pass on headless GitHub Actions runners.
+- **CI**: Run `pytest` under `dbus-run-session` in `.github/workflows/ci.yml` so D-Bus contract tests pass on headless GitHub Actions runners; added generated-language-table parity check and `scripts/` to Ruff.
 
 ## v0.1.0 (2026-12-07)
 

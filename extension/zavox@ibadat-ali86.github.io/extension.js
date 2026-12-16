@@ -49,7 +49,11 @@ const DAEMON_SYNC_KEYS = new Set([
     'compute-type',
     'custom-vocabulary',
     'corrections-json',
+    'noise-filter',
+    'vad-min-silence-ms',
 ]);
+
+const PARTIAL_PREVIEW_MAX_CHARS = 48;
 
 export default class ZavoxExtension extends Extension {
     enable() {
@@ -324,6 +328,21 @@ export default class ZavoxExtension extends Extension {
             Gio.DBus.session.signal_subscribe(
                 DBUS_NAME,
                 DBUS_IFACE,
+                'PartialTranscript',
+                DBUS_PATH,
+                null,
+                Gio.DBusSignalFlags.NONE,
+                (_conn, _sender, _path, _iface, _signal, params) => {
+                    const [text] = params.deepUnpack();
+                    this._onPartialTranscript(text);
+                }
+            )
+        );
+
+        this._dbusSignals.push(
+            Gio.DBus.session.signal_subscribe(
+                DBUS_NAME,
+                DBUS_IFACE,
                 'ErrorOccurred',
                 DBUS_PATH,
                 null,
@@ -395,10 +414,12 @@ export default class ZavoxExtension extends Extension {
         const computeType = this._settings.get_string('compute-type');
         const customVocab = this._settings.get_strv('custom-vocabulary');
         const correctionsJson = this._settings.get_string('corrections-json');
+        const noiseFilter = this._settings.get_boolean('noise-filter');
+        const vadMinSilenceMs = this._settings.get_int('vad-min-silence-ms');
 
         this._callDaemon(
             'SetConfig',
-            new GLib.Variant('(ssssdssssass)', [
+            new GLib.Variant('(ssssdssssassbi)', [
                 model,
                 hotkey,
                 language,
@@ -409,6 +430,8 @@ export default class ZavoxExtension extends Extension {
                 computeType,
                 customVocab,
                 correctionsJson,
+                noiseFilter,
+                vadMinSilenceMs,
             ])
         );
     }
@@ -422,6 +445,18 @@ export default class ZavoxExtension extends Extension {
             this._callDaemon('StopRecording');
         else if (this._state === 'idle')
             this._callDaemon('StartRecording');
+    }
+
+    _onPartialTranscript(text) {
+        if (this._state !== 'listening' || !this._osd || !this._osd.visible)
+            return;
+        const cleaned = (text ?? '').trim();
+        if (!cleaned)
+            return;
+        const truncated = cleaned.length > PARTIAL_PREVIEW_MAX_CHARS
+            ? `${cleaned.slice(0, PARTIAL_PREVIEW_MAX_CHARS - 1)}…`
+            : cleaned;
+        this._osdLabel.text = _('Listening') + ` · “${truncated}”`;
     }
 
     _onStateChanged(state, detail) {

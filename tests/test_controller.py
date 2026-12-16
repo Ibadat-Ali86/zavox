@@ -20,10 +20,11 @@ def _make_controller(
     audio_return: np.ndarray | None = None,
     transcript: str = "hello agent",
     corrections: dict[str, str] | None = None,
-) -> tuple[ZavoxController, list[tuple[str, str]], list[str], list[tuple[str, str]]]:
+) -> tuple[ZavoxController, list[tuple[str, str]], list[str], list[tuple[str, str]], list[str]]:
     states: list[tuple[str, str]] = []
     transcripts: list[str] = []
     errors: list[tuple[str, str]] = []
+    partials: list[str] = []
 
     recorder = MagicMock()
     recorder.start = AsyncMock()
@@ -45,6 +46,9 @@ def _make_controller(
     async def on_err(c: str, m: str) -> None:
         errors.append((c, m))
 
+    async def on_partial(t: str) -> None:
+        partials.append(t)
+
     ctrl = ZavoxController(
         config=DaemonConfig(),
         recorder=recorder,
@@ -55,13 +59,14 @@ def _make_controller(
         on_state_changed=on_state,
         on_transcript_ready=on_tx,
         on_error=on_err,
+        on_partial_transcript=on_partial,
     )
-    return ctrl, states, transcripts, errors
+    return ctrl, states, transcripts, errors, partials
 
 
 async def test_controller_happy_path_and_corrections(tmp_path: Path) -> None:
     audio = np.ones(4000, dtype=np.float32)
-    ctrl, states, transcripts, errors = _make_controller(
+    ctrl, states, transcripts, errors, _partials = _make_controller(
         tmp_path,
         audio_return=audio,
         transcript="deploy zavoks fix",
@@ -80,7 +85,7 @@ async def test_controller_happy_path_and_corrections(tmp_path: Path) -> None:
 
 
 async def test_controller_short_clip_skips_transcription(tmp_path: Path) -> None:
-    ctrl, states, transcripts, errors = _make_controller(tmp_path, audio_return=None)
+    ctrl, states, transcripts, errors, _partials = _make_controller(tmp_path, audio_return=None)
     assert await ctrl.start_recording() is True
     assert await ctrl.stop_recording() is False
     assert transcripts == []
@@ -90,7 +95,7 @@ async def test_controller_short_clip_skips_transcription(tmp_path: Path) -> None
 
 async def test_controller_handles_audio_and_transcription_errors(tmp_path: Path) -> None:
     audio = np.ones(4000, dtype=np.float32)
-    ctrl, _states, transcripts, errors = _make_controller(tmp_path, audio_return=audio)
+    ctrl, _states, transcripts, errors, _partials = _make_controller(tmp_path, audio_return=audio)
 
     ctrl._recorder.start = AsyncMock(side_effect=AudioCaptureError("no mic"))
     assert await ctrl.start_recording() is False
@@ -107,7 +112,7 @@ async def test_controller_handles_audio_and_transcription_errors(tmp_path: Path)
 
 
 async def test_controller_updates_max_duration_and_rejects_invalid_model(tmp_path: Path) -> None:
-    ctrl, _states, _tx, _err = _make_controller(tmp_path)
+    ctrl, _states, _tx, _err, _partials = _make_controller(tmp_path)
     assert await ctrl.update_config(
         model_size="small",
         hotkey="KEY_RIGHTALT",
@@ -127,7 +132,7 @@ async def test_controller_updates_max_duration_and_rejects_invalid_model(tmp_pat
 
 async def test_controller_streams_and_joins_multiple_chunks(tmp_path: Path) -> None:
     tail = np.ones(1600, dtype=np.float32)
-    ctrl, _states, transcripts, errors = _make_controller(tmp_path, audio_return=tail)
+    ctrl, _states, transcripts, errors, partials = _make_controller(tmp_path, audio_return=tail)
     ctrl._transcriber.transcribe = AsyncMock(side_effect=["First part.", "Second part."])
 
     assert await ctrl.start_recording() is True
@@ -135,6 +140,26 @@ async def test_controller_streams_and_joins_multiple_chunks(tmp_path: Path) -> N
     assert await ctrl.stop_recording() is True
 
     assert errors == []
+    # Partials fire for every worker chunk including the released tail; the
+    # final join still delivers one consolidated transcript.
+    assert partials == ["First part.", "Second part."]
     assert transcripts == ["First part. Second part."]
     assert ctrl._transcriber.transcribe.call_count == 2
     assert ctrl._transcriber.transcribe.call_args_list[1].kwargs["context_prefix"] == "First part."
+
+
+async def test_controller_delivers_partial_transcript_on_chunk_error(tmp_path: Path) -> None:
+    tail = np.ones(1600, dtype=np.float32)
+    ctrl, _states, transcripts, errors, partials = _make_controller(tmp_path, audio_return=tail)
+    ctrl._transcriber.transcribe = AsyncMock(
+        side_effect=[TranscriptionError("oom"), "Second part."]
+    )
+
+    assert await ctrl.start_recording() is True
+    await ctrl.enqueue_audio_chunk(np.ones(3200, dtype=np.float32))
+    assert await ctrl.stop_recording() is True
+
+    assert transcripts == ["Second part."]
+    assert partials == ["Second part."]
+    assert errors == [("partial_transcription", "oom")]
+    assert ctrl.state == "idle"

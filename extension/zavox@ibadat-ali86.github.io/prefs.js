@@ -13,11 +13,12 @@ import {
     MAX_DURATION_OPTIONS,
     MODEL_OPTIONS,
     TASK_OPTIONS,
+    VAD_SILENCE_OPTIONS,
 } from './constants.js';
 
 function createStringComboRow(title, subtitle, options, settings, key) {
     const model = Gtk.StringList.new(options.map(opt => opt.label));
-    const row = new Adw.ComboRow({title, subtitle, model});
+    const row = new Adw.ComboRow({title, subtitle, model, enable_search: true});
 
     const syncFromSettings = () => {
         const current = settings.get_string(key);
@@ -36,8 +37,7 @@ function createStringComboRow(title, subtitle, options, settings, key) {
     return row;
 }
 
-function createDurationComboRow(title, subtitle, settings) {
-    const model = Gtk.StringList.new(MAX_DURATION_OPTIONS.map(opt => opt.label));
+function createDurationComboRow(title, subtitle, settings) {    const model = Gtk.StringList.new(MAX_DURATION_OPTIONS.map(opt => opt.label));
     const row = new Adw.ComboRow({title, subtitle, model});
 
     const syncFromSettings = () => {
@@ -57,6 +57,27 @@ function createDurationComboRow(title, subtitle, settings) {
     return row;
 }
 
+function createVadComboRow(title, subtitle, settings) {
+    const model = Gtk.StringList.new(VAD_SILENCE_OPTIONS.map(opt => opt.label));
+    const row = new Adw.ComboRow({title, subtitle, model});
+
+    const syncFromSettings = () => {
+        const current = settings.get_int('vad-min-silence-ms');
+        const idx = VAD_SILENCE_OPTIONS.findIndex(opt => opt.value === current);
+        if (idx >= 0 && row.selected !== idx)
+            row.selected = idx;
+    };
+
+    syncFromSettings();
+    row.connect('notify::selected', () => {
+        const chosen = VAD_SILENCE_OPTIONS[row.selected];
+        if (chosen && chosen.value !== settings.get_int('vad-min-silence-ms'))
+            settings.set_int('vad-min-silence-ms', chosen.value);
+    });
+    settings.connect('changed::vad-min-silence-ms', syncFromSettings);
+    return row;
+}
+
 export default class ZavoxPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -69,7 +90,7 @@ export default class ZavoxPreferences extends ExtensionPreferences {
 
         const hotkeyGroup = new Adw.PreferencesGroup({
             title: _('Voice Trigger & Translation'),
-            description: _('Hold or toggle the key to speak Urdu, Hindi, or English; release to translate & paste.'),
+            description: _('Hold or toggle the key to speak any of 100 supported languages; release to translate & paste.'),
         });
 
         hotkeyGroup.add(createStringComboRow(
@@ -116,6 +137,24 @@ export default class ZavoxPreferences extends ExtensionPreferences {
             TASK_OPTIONS,
             settings,
             'task'
+        ));
+
+        const noiseGroup = new Adw.PreferencesGroup({
+            title: _('Microphone & Noise'),
+            description: _('Noise-robust capture: high-pass rumble filtering and adaptive pause detection.'),
+        });
+
+        const noiseFilterRow = new Adw.SwitchRow({
+            title: _('High-pass noise filter'),
+            subtitle: _('Removes low-frequency rumble (fans, desk thumps, wind) before recognition'),
+        });
+        settings.bind('noise-filter', noiseFilterRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        noiseGroup.add(noiseFilterRow);
+
+        noiseGroup.add(createVadComboRow(
+            _('Pause detection window'),
+            _('How much silence must pass before Whisper treats a segment as finished'),
+            settings
         ));
 
         const accelGroup = new Adw.PreferencesGroup({
@@ -205,6 +244,7 @@ export default class ZavoxPreferences extends ExtensionPreferences {
         behaviorGroup.add(osdRow);
 
         page.add(hotkeyGroup);
+        page.add(noiseGroup);
         page.add(accelGroup);
         page.add(vocabGroup);
         page.add(behaviorGroup);

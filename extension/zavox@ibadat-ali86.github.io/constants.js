@@ -1,3 +1,5 @@
+import {LANGUAGE_META} from './languages_gen.js';
+
 export const DBUS_NAME = 'com.github.ibadatali86.Zavox';
 export const DBUS_PATH = '/com/github/ibadatali86/Zavox';
 export const DBUS_IFACE = 'com.github.ibadatali86.Zavox';
@@ -66,6 +68,23 @@ export const COMPUTE_TYPE_OPTIONS = [
     {id: 'float32', label: 'float32 (Full precision)'},
 ];
 
+export const VAD_SILENCE_OPTIONS = [
+    {value: 100, label: '100 ms (snappiest chunking)'},
+    {value: 200, label: '200 ms (responsive)'},
+    {value: 300, label: '300 ms (balanced, default)'},
+    {value: 500, label: '500 ms'},
+    {value: 800, label: '800 ms (noisy environments)'},
+    {value: 1200, label: '1200 ms (very noisy)'},
+    {value: 2000, label: '2000 ms (extreme noise)'},
+];
+
+// World-language picker derived from the canonical manifest
+// (languages.json → languages_gen.js). Covers every language Whisper supports.
+export const LANGUAGE_OPTIONS = [
+    {id: 'auto', label: 'Auto-detect (Multilingual)'},
+    ...LANGUAGE_META.map(lang => ({id: lang.id, label: `${lang.english} (${lang.id})`})),
+];
+
 export const TERMINAL_WM_CLASSES = new Set([
     'gnome-terminal-server',
     'org.gnome.terminal',
@@ -90,15 +109,9 @@ export function hotkeyLabel(id) {
 }
 
 export function languageShortLabel(id) {
-    const map = {
-        auto: 'Auto',
-        ur: 'Urdu',
-        hi: 'Hindi',
-        pa: 'Punjabi',
-        ps: 'Pashto',
-        sd: 'Sindhi',
-        ar: 'Arabic',
-        en: 'EN',
-    };
-    return map[id] ?? id;
+    if (id === 'auto')
+        return 'Auto';
+    return LANGUAGE_META.find(lang => lang.id === id)?.short ?? id;
 }
+
+export {LANGUAGE_META};

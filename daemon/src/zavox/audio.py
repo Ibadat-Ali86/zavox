@@ -27,6 +27,20 @@ MAX_CHUNK_BYTES = int(MAX_CHUNK_SECONDS * BYTES_PER_SECOND)
 SILENCE_WINDOW_BYTES = int(0.4 * BYTES_PER_SECOND)
 SILENCE_RMS_THRESHOLD = 0.015
 
+# Adaptive chunking: in noisy environments a fixed silence threshold either
+# never flushes (ambient noise keeps RMS above the fixed floor) or misfires.
+# The noise floor is estimated from the quietest windows of the current buffer
+# and the threshold is that floor scaled by a margin. A dynamic-range guard
+# falls back to the fixed threshold when the buffer is uniformly loud (no
+# quiet reference exists, e.g. continuous speech), and an absolute speech
+# ceiling caps the threshold as a final safety net.
+NOISE_FLOOR_WINDOW_SECONDS = 0.2
+NOISE_FLOOR_PERCENTILE = 20
+TYPICAL_LEVEL_PERCENTILE = 80
+DYNAMIC_RANGE_FACTOR = 3.0
+ADAPTIVE_SILENCE_MULTIPLIER = 4.0
+SPEECH_RMS_CEILING = 0.25
+
 
 class AudioCaptureError(RuntimeError):
     """Raised when audio capture cannot start or fails unexpectedly."""
@@ -46,15 +60,57 @@ def duration_seconds_for_bytes(byte_count: int) -> float:
     return byte_count / float(BYTES_PER_SECOND)
 
 
-def is_trailing_silence(pcm_bytes: bytes) -> bool:
-    """Return True if the trailing audio window is below the silence RMS threshold."""
+def noise_profile(samples: np.ndarray) -> tuple[float, float]:
+    """Return (noise floor, typical level) as window-RMS percentiles of a buffer.
+
+    The floor is the ``NOISE_FLOOR_PERCENTILE``-th percentile of fixed-window
+    RMS values (the quietest ~20% of the buffer); the typical level is the
+    ``TYPICAL_LEVEL_PERCENTILE``-th percentile. Their ratio measures whether
+    the buffer actually contains distinguishable quiet passages.
+    """
+    if samples.size == 0:
+        return 0.0, 0.0
+    window = int(NOISE_FLOOR_WINDOW_SECONDS * SAMPLE_RATE_HZ)
+    if samples.size < window:
+        whole = float(np.sqrt(np.mean(samples * samples)))
+        return whole, whole
+    n_windows = samples.size // window
+    windows = samples[: n_windows * window].reshape(n_windows, window)
+    window_rms = np.sqrt(np.mean(windows * windows, axis=1))
+    floor = float(np.percentile(window_rms, NOISE_FLOOR_PERCENTILE))
+    typical = float(np.percentile(window_rms, TYPICAL_LEVEL_PERCENTILE))
+    return floor, typical
+
+
+def adaptive_silence_threshold(samples: np.ndarray) -> float:
+    """Return an RMS silence threshold scaled to the buffer's measured noise floor.
+
+    Falls back to the fixed threshold when the buffer has no dynamic range
+    (uniformly loud, e.g. continuous speech), so a loud room never tricks the
+    flush logic into cutting a dictation mid-sentence.
+    """
+    floor, typical = noise_profile(samples)
+    if typical < DYNAMIC_RANGE_FACTOR * floor:
+        return SILENCE_RMS_THRESHOLD
+    adaptive = max(SILENCE_RMS_THRESHOLD, floor * ADAPTIVE_SILENCE_MULTIPLIER)
+    return min(adaptive, SPEECH_RMS_CEILING)
+
+
+def is_trailing_silence(pcm_bytes: bytes, threshold: float | None = None) -> bool:
+    """Return True if the trailing audio window is below the silence RMS threshold.
+
+    With ``threshold=None`` the legacy fixed floor is used; callers doing
+    adaptive chunking pass ``adaptive_silence_threshold(buffer)`` instead.
+    """
     if len(pcm_bytes) < SILENCE_WINDOW_BYTES:
         return False
     tail = pcm16_to_float32(pcm_bytes[-SILENCE_WINDOW_BYTES:])
     if tail.size == 0:
         return False
     rms = float(np.sqrt(np.mean(tail * tail)))
-    return rms < SILENCE_RMS_THRESHOLD
+    if threshold is None:
+        threshold = SILENCE_RMS_THRESHOLD
+    return rms < min(threshold, SPEECH_RMS_CEILING)
 
 
 class AudioRecorder:
@@ -195,10 +251,13 @@ class AudioRecorder:
         buf_len = len(self._buffer)
         if buf_len < MIN_CHUNK_BYTES:
             return
-        should_flush = buf_len >= MAX_CHUNK_BYTES or is_trailing_silence(bytes(self._buffer))
+        snapshot = bytes(self._buffer)
+        samples = pcm16_to_float32(snapshot)
+        should_flush = buf_len >= MAX_CHUNK_BYTES or is_trailing_silence(
+            snapshot, threshold=adaptive_silence_threshold(samples)
+        )
         if not should_flush:
             return
-        samples = pcm16_to_float32(bytes(self._buffer))
         self._buffer.clear()
         if samples.size > 0:
             await self._on_chunk(samples)

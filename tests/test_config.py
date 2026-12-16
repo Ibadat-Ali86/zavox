@@ -31,6 +31,9 @@ def test_validate_config_defaults() -> None:
     assert cfg.compute_type == "int8"
     assert cfg.max_recording_seconds == 120.0
     assert cfg.custom_vocabulary == ()
+    assert cfg.cpu_threads == 0  # 0 = auto-detect
+    assert cfg.noise_filter is True
+    assert cfg.vad_min_silence_ms == 300
 
 
 @pytest.mark.parametrize(
@@ -43,12 +46,17 @@ def test_validate_config_defaults() -> None:
         ("activation_mode", "double_tap"),
         ("device", "tpu"),
         ("compute_type", "bfloat16"),
-        ("cpu_threads", 0),
+        ("cpu_threads", 17),
         ("cpu_threads", 99),
         ("cpu_threads", True),
         ("max_recording_seconds", 1.0),
         ("max_recording_seconds", 9999.0),
         ("min_recording_seconds", 0.0),
+        ("noise_filter", "yes"),
+        ("noise_filter", 1),
+        ("vad_min_silence_ms", 50),
+        ("vad_min_silence_ms", 5000),
+        ("vad_min_silence_ms", True),
     ],
 )
 def test_validate_config_rejects_invalid_values(field: str, bad_value: object) -> None:
@@ -56,10 +64,28 @@ def test_validate_config_rejects_invalid_values(field: str, bad_value: object) -
         validate_config({field: bad_value})
 
 
-@pytest.mark.parametrize("lang", ["en", "ur", "hi", "pa", "ps", "sd", "ar", "auto"])
-def test_validate_config_accepts_expanded_languages(lang: str) -> None:
+@pytest.mark.parametrize(
+    "lang",
+    [
+        "auto",
+        # Original South-Asian set
+        "en", "ur", "hi", "pa", "ps", "sd", "ar",
+        # Tier-1 world languages
+        "bn", "es", "fr", "de", "pt", "ru", "zh", "yue", "ja", "ko", "sw", "tl",
+        # Tier-2 / Tier-3 long tail
+        "yo", "su", "ha", "is", "yi",
+    ],
+)
+def test_validate_config_accepts_world_languages(lang: str) -> None:
     cfg = validate_config({"language": lang})
     assert cfg.language == lang
+
+
+def test_validate_config_accepts_auto_cpu_threads_and_noise_settings() -> None:
+    cfg = validate_config({"cpu_threads": 0, "noise_filter": False, "vad_min_silence_ms": 800})
+    assert cfg.cpu_threads == 0
+    assert cfg.noise_filter is False
+    assert cfg.vad_min_silence_ms == 800
 
 
 def test_validate_vocabulary_and_corrections_bounds() -> None:
@@ -100,6 +126,8 @@ def test_save_and_load_config_and_corrections_roundtrip(tmp_path: Path) -> None:
         cpu_threads=2,
         max_recording_seconds=300.0,
         custom_vocabulary=("Zavox", "CTranslate2"),
+        noise_filter=False,
+        vad_min_silence_ms=500,
     )
     save_config(cfg, cfg_path)
     loaded = load_config(cfg_path)

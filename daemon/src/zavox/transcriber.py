@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import re
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Protocol
 
 import numpy as np
+
+from zavox.audio import SAMPLE_RATE_HZ
+from zavox.languages_data import ENGLISH_NAMES
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +25,35 @@ TRANSLATE_INITIAL_PROMPT = (
     "git commit, pull request, npm install, pytest, refactor, API, Docker, "
     "is function ko refactor kar do, yeh bug fix karo."
 )
+
+# High-pass pre-filter: removes low-frequency rumble (HVAC hum, desk thumps,
+# wind) before inference so background noise stops consuming decode attention.
+NOISE_FILTER_CUTOFF_HZ = 80.0
+
+# Conservative blocklist of exact Whisper "echo" hallucinations that surface
+# under silence or heavy noise. Matching is exact after normalization, so only
+# these full phrases are dropped, never partial matches inside longer text.
+HALLUCINATION_PHRASES: frozenset[str] = frozenset(
+    {
+        "thank you",
+        "thanks for watching",
+        "thank you for watching",
+        "thank you for watching this video",
+        "please subscribe",
+        "subscribe to my channel",
+        "see you next time",
+        "see you in the next video",
+        "подписывайтесь на канал",
+        "до новых встреч",
+        "مرحبا بكم",
+        "شكرا للمشاهدة",
+        "danke fürs zuschauen",
+        "gracias por ver",
+        "ご視聴ありがとうございました",
+    }
+)
+
+_FALLBACK_CPU_THREADS = 4
 
 FallbackCallback = Callable[[str, str], Awaitable[None]]
 
@@ -49,12 +83,70 @@ class _WhisperModelProtocol(Protocol):
     ) -> tuple[Iterable[_TranscriptSegment], object]: ...
 
 
+def normalize_hallucination(text: str) -> str:
+    """Lowercase and strip punctuation/whitespace so exact phrase matching is stable."""
+    return re.sub(r"[^\w\s]", "", text.lower(), flags=re.UNICODE).strip()
+
+
+def filter_hallucinations(parts: Iterable[str]) -> list[str]:
+    """Drop transcript segments that exactly match known Whisper echo phrases."""
+    kept: list[str] = []
+    for part in parts:
+        normalized = normalize_hallucination(part)
+        if normalized and normalized in HALLUCINATION_PHRASES:
+            logger.info(
+                "Dropped hallucination echo segment",
+                extra={"operation": "hallucination_filter"},
+            )
+            continue
+        kept.append(part)
+    return kept
+
+
+def apply_noise_filter(
+    audio: np.ndarray,
+    sample_rate_hz: int = SAMPLE_RATE_HZ,
+    cutoff_hz: float = NOISE_FILTER_CUTOFF_HZ,
+) -> np.ndarray:
+    """Attenuate energy below ``cutoff_hz`` (voice-band high-pass) via FFT gating.
+
+    Zero-phase (FFT) filtering is appropriate here because chunks are processed
+    offline rather than streamed sample-by-sample, and it avoids pulling in a
+    scipy dependency for a single biquad. Speech fundamentals sit at ~85-255 Hz
+    for male voices, so the default cutoff targets rumble, not voice.
+    """
+    if audio.size == 0:
+        return audio
+    spectrum = np.fft.rfft(audio)
+    freqs = np.fft.rfftfreq(audio.size, d=1.0 / sample_rate_hz)
+    gain = np.ones_like(freqs)
+    below = freqs < cutoff_hz
+    gain[below] = 0.0
+    transition = (freqs >= cutoff_hz) & (freqs < cutoff_hz * 2)
+    gain[transition] = (freqs[transition] - cutoff_hz) / cutoff_hz
+    return np.fft.irfft(spectrum * gain, n=audio.size).astype(np.float32)
+
+
+def resolve_cpu_threads(cpu_threads: int) -> int:
+    """Map 0 (auto) to the available CPU count; clamp positive values as-is."""
+    if cpu_threads > 0:
+        return cpu_threads
+    try:
+        available = len(os.sched_getaffinity(0))
+    except AttributeError:  # pragma: no cover - non-Linux fallback
+        available = os.cpu_count() or _FALLBACK_CPU_THREADS
+    return max(1, available)
+
+
 def build_initial_prompt(
     effective_task: str,
     custom_vocabulary: tuple[str, ...],
+    language: str = "auto",
 ) -> str | None:
-    """Build initial_prompt combining Hinglish/coding priors with user vocabulary."""
+    """Build initial_prompt combining spoken-language, Hinglish/coding, and vocabulary priors."""
     parts: list[str] = []
+    if language not in ("auto", "en") and language in ENGLISH_NAMES:
+        parts.append(f"Spoken language: {ENGLISH_NAMES[language]}.")
     if effective_task == "translate":
         parts.append(TRANSLATE_INITIAL_PROMPT)
     if custom_vocabulary:
@@ -83,6 +175,8 @@ class WhisperTranscriber:
         compute_type: str = "int8",
         cpu_threads: int = 4,
         custom_vocabulary: tuple[str, ...] = (),
+        noise_filter: bool = True,
+        vad_min_silence_ms: int = VAD_MIN_SILENCE_MS,
         on_fallback: FallbackCallback | None = None,
     ) -> None:
         self._model_size = model_size
@@ -90,8 +184,10 @@ class WhisperTranscriber:
         self._task = task
         self._device = device
         self._compute_type = compute_type
-        self._cpu_threads = cpu_threads
+        self._cpu_threads = resolve_cpu_threads(cpu_threads)
         self._custom_vocabulary = custom_vocabulary
+        self._noise_filter = noise_filter
+        self._vad_min_silence_ms = vad_min_silence_ms
         self._on_fallback = on_fallback
         self._model: _WhisperModelProtocol | None = None
         self._lock = asyncio.Lock()
@@ -116,6 +212,11 @@ class WhisperTranscriber:
         """Return currently configured inference device ('cpu' or 'cuda')."""
         return self._device
 
+    @property
+    def cpu_threads(self) -> int:
+        """Return resolved CPU thread count (auto-detect already applied)."""
+        return self._cpu_threads
+
     async def configure(
         self,
         model_size: str,
@@ -124,6 +225,8 @@ class WhisperTranscriber:
         device: str = "cpu",
         compute_type: str = "int8",
         custom_vocabulary: tuple[str, ...] = (),
+        noise_filter: bool = True,
+        vad_min_silence_ms: int = VAD_MIN_SILENCE_MS,
     ) -> bool:
         """Update model/inference settings; return True if model reload is required."""
         async with self._lock:
@@ -138,6 +241,8 @@ class WhisperTranscriber:
             self._device = device
             self._compute_type = compute_type
             self._custom_vocabulary = custom_vocabulary
+            self._noise_filter = noise_filter
+            self._vad_min_silence_ms = vad_min_silence_ms
             if reload_needed:
                 self._model = None
                 logger.info(
@@ -168,6 +273,9 @@ class WhisperTranscriber:
             if model is None:
                 raise TranscriptionError("WhisperModel failed to initialize")
 
+            if self._noise_filter:
+                audio = apply_noise_filter(audio)
+
             is_english_only = self._model_size.endswith(".en")
             lang_arg = (
                 "en"
@@ -175,7 +283,7 @@ class WhisperTranscriber:
                 else (None if self._language == "auto" else self._language)
             )
             effective_task = "transcribe" if is_english_only else self._task
-            prompt = build_initial_prompt(effective_task, self._custom_vocabulary)
+            prompt = build_initial_prompt(effective_task, self._custom_vocabulary, self._language)
             if context_prefix:
                 prompt = f"{prompt or ''} {context_prefix[-160:]}".strip()
 
@@ -189,6 +297,7 @@ class WhisperTranscriber:
                     effective_task,
                     False,
                     prompt,
+                    self._vad_min_silence_ms,
                 )
             except Exception as exc:
                 raise TranscriptionError(f"Inference failed: {exc}") from exc
@@ -282,6 +391,7 @@ class WhisperTranscriber:
         task: str,
         multilingual: bool,
         initial_prompt: str | None,
+        vad_min_silence_ms: int,
     ) -> str:
         beam = TRANSLATE_BEAM_SIZE if task == "translate" else DEFAULT_BEAM_SIZE
         segments, _info = model.transcribe(
@@ -292,8 +402,8 @@ class WhisperTranscriber:
             multilingual=multilingual,
             initial_prompt=initial_prompt,
             vad_filter=True,
-            vad_parameters={"min_silence_duration_ms": VAD_MIN_SILENCE_MS},
+            vad_parameters={"min_silence_duration_ms": vad_min_silence_ms},
             condition_on_previous_text=False,
         )
-        parts = [seg.text.strip() for seg in segments if seg.text.strip()]
-        return " ".join(parts).strip()
+        raw_parts = [seg.text.strip() for seg in segments if seg.text.strip()]
+        return " ".join(filter_hallucinations(raw_parts)).strip()

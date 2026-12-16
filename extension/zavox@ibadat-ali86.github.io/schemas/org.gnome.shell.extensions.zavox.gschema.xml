@@ -24,7 +24,7 @@
     <key name="language" type="s">
       <default>'auto'</default>
       <summary>Spoken language</summary>
-      <description>ISO language code (en, ur, hi, pa, ps, sd, ar) or auto for automatic detection.</description>
+      <description>Whisper ISO language code (100 supported, e.g. en, ur, hi, bn, es, zh) or auto for automatic detection.</description>
     </key>
     <key name="task" type="s">
       <default>'translate'</default>
@@ -40,6 +40,16 @@
       <default>'int8'</default>
       <summary>CTranslate2 compute precision</summary>
       <description>int8 (CPU default), float16 (typical GPU), or float32.</description>
+    </key>
+    <key name="noise-filter" type="b">
+      <default>true</default>
+      <summary>High-pass noise filter</summary>
+      <description>Attenuate low-frequency rumble below 80 Hz before inference to improve accuracy in noisy environments.</description>
+    </key>
+    <key name="vad-min-silence-ms" type="i">
+      <default>300</default>
+      <summary>VAD minimum silence duration (ms)</summary>
+      <description>How much silence must pass before a speech segment is considered finished (100 to 2000 ms).</description>
     </key>
     <key name="custom-vocabulary" type="as">
       <default>[]</default>

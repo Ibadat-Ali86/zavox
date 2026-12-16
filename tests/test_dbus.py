@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -39,6 +40,8 @@ async def test_dbus_interface_rpc_roundtrip(tmp_path: Path) -> None:
     iface = _make_iface(tmp_path)
     xml = iface.introspect().to_xml()
     assert xml.attrib["name"] == DBUS_IFACE
+    xml_text = ElementTree.tostring(xml, encoding="unicode")
+    assert "PartialTranscript" in xml_text
 
     bus_name = f"com.github.ibadatali86.ZavoxTest_{os.getpid()}"
     server_bus = await MessageBus().connect()
@@ -63,6 +66,8 @@ async def test_dbus_interface_rpc_roundtrip(tmp_path: Path) -> None:
             "int8",
             ["Zavox"],
             '{"zavoks": "Zavox"}',
+            True,
+            500,
         ) is True
         assert await remote.call_get_status() == ["idle", "small", "KEY_F9", ""]  # type: ignore[attr-defined]
 
@@ -78,6 +83,8 @@ async def test_dbus_interface_rpc_roundtrip(tmp_path: Path) -> None:
                 "int8",
                 [],
                 "{}",
+                True,
+                300,
             )
     finally:
         client_bus.disconnect()

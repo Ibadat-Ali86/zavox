@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     s = str
     b = bool
     d = float
+    i = int
     as_ = list[str]
     ss = list[str]
     ssss = list[str]
@@ -72,6 +73,8 @@ class ZavoxDBusInterface(ServiceInterface):
         compute_type: "s",
         custom_vocabulary: "as",  # type: ignore[valid-type]
         corrections_json: "s",
+        noise_filter: "b",
+        vad_min_silence_ms: "i",
     ) -> "b":
         """Validate and apply full runtime configuration over D-Bus."""
         try:
@@ -92,6 +95,8 @@ class ZavoxDBusInterface(ServiceInterface):
                 compute_type=compute_type,
                 custom_vocabulary=custom_vocabulary,
                 corrections=corrections,
+                noise_filter=noise_filter,
+                vad_min_silence_ms=vad_min_silence_ms,
             )
         except (ConfigError, json.JSONDecodeError) as exc:
             raise DBusError(ErrorType.INVALID_ARGS, str(exc)) from exc
@@ -104,6 +109,11 @@ class ZavoxDBusInterface(ServiceInterface):
     @dbus_signal()
     def TranscriptReady(self, text: "s") -> "s":
         """Emit transcribed text when inference completes."""
+        return text
+
+    @dbus_signal()
+    def PartialTranscript(self, text: "s") -> "s":
+        """Emit intermediate chunk text while the user is still speaking."""
         return text
 
     @dbus_signal()

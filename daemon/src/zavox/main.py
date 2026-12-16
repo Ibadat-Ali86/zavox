@@ -70,6 +70,10 @@ async def run_daemon(
         if iface_holder:
             iface_holder[0].TranscriptReady(text)
 
+    async def on_partial_transcript(text: str) -> None:
+        if iface_holder:
+            iface_holder[0].PartialTranscript(text)
+
     async def on_error(code: str, msg: str) -> None:
         if iface_holder:
             iface_holder[0].ErrorOccurred(code, msg)
@@ -99,6 +103,8 @@ async def run_daemon(
         compute_type=config.compute_type,
         cpu_threads=config.cpu_threads,
         custom_vocabulary=config.custom_vocabulary,
+        noise_filter=config.noise_filter,
+        vad_min_silence_ms=config.vad_min_silence_ms,
         on_fallback=on_error,
     )
     controller = ZavoxController(
@@ -111,6 +117,7 @@ async def run_daemon(
         on_state_changed=on_state,
         on_transcript_ready=on_transcript,
         on_error=on_error,
+        on_partial_transcript=on_partial_transcript,
     )
     controller_holder.append(controller)
 

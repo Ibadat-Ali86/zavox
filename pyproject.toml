@@ -1,10 +1,10 @@
 [project]
 name = "zavox"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local push-to-talk voice dictation & translation daemon (faster-whisper) and GNOME Shell extension for Linux"
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12"
 dependencies = [
     "dbus-fast>=2.24.0,<3.0.0",
     "evdev>=1.7.0,<2.0.0",
