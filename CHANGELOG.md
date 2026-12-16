@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Background Chunked Streaming**: `AudioRecorder` (`on_chunk`) and `ZavoxController` now flush `10s–20s` speech chunks on natural silence pauses and transcribe them in the background while you are still speaking, passing `context_prefix` across chunks.
+- **CPU Latency Tuning**: Set `small` as default CPU model with `TRANSLATE_BEAM_SIZE = 2` and `multilingual=False`, cutting 80s voiceover post-release wait to ~4.7s on CPU.
+- **CI**: Run `pytest` under `dbus-run-session` in `.github/workflows/ci.yml` so D-Bus contract tests pass on headless GitHub Actions runners.
+
 ## v0.1.0 (2026-12-07)
 
 - **Rebrand**: Renamed from `whisper-ptt` to **Zavox** (`zavox` Python package, `zavox@ibadat-ali86.github.io` GNOME extension, `com.github.ibadatali86.Zavox` D-Bus service, `~/.config/zavox/`). *(Note: configurations saved under `~/.config/whisper-ptt/config.json` do not migrate automatically.)*

@@ -72,7 +72,7 @@ Click the **microphone icon** in your GNOME top bar or open **Preferences** to c
 
 - **Trigger Key & Activation Mode**: `Right Alt` (or `Right Ctrl`, `F8`–`F12`, `Pause`, `Scroll Lock`, `Caps Lock`) in `Hold-to-Talk` or `Toggle` mode.
 - **Max Recording Duration**: `60s`, `120s` (default), `180s`, or `300s` (5 minutes).
-- **Whisper Model**: `medium` (default for Urdu/Hindi accuracy), `small` (fast CPU option), `base`, `tiny`, or opt-in `large-v3-turbo` / `large-v3`.
+- **Whisper Model**: `small` (default for fast CPU streaming), `medium` (higher accuracy for heavy accents), `base`, `tiny`, or opt-in `large-v3-turbo` / `large-v3`.
 - **Spoken Language & Output Mode**: `Auto-detect`, `Urdu (ur)`, `Hindi (hi)`, `Punjabi (pa)`, `Pashto (ps)`, `Sindhi (sd)`, `Arabic (ar)`, `English (en)` with `Translate to English` (default) or `Transcribe original language`.
 - **Custom Vocabulary & Corrections**: Bias Whisper with up to 50 technical terms (`custom_vocabulary`) and define exact misheard → intended replacements in `~/.config/zavox/corrections.json`.
 
@@ -91,4 +91,4 @@ Click the **microphone icon** in your GNOME top bar or open **Preferences** to c
 
 ## Contributing & License
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and CI checks, and [CHANGELOG.md](CHANGELOG.md) for release history. Released under the [MIT License](LICENSE).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and CI checks, [STATUS.md](STATUS.md) for completed vs. remaining roadmap items, and [CHANGELOG.md](CHANGELOG.md) for release history. Released under the [MIT License](LICENSE).
