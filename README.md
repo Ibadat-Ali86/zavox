@@ -17,7 +17,7 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-<p align="center"><a href="assets/zavox-demo.mp4"><img src="https://raw.githubusercontent.com/Ibadat-Ali86/zavox/main/assets/zavox-demo.gif" alt="Animated Zavox demo. Click to play the full one-minute launch video." width="100%"></a></p>
+<p align="center"><img src="assets/zavox-demo.gif" alt="Animated Zavox demo preview" width="100%"></p>
 
 <p align="center">
   <a href="assets/zavox-demo.mp4">Play the full one-minute demo</a> &nbsp;·&nbsp;
