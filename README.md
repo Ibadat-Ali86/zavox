@@ -17,10 +17,10 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-[![Watch the one-minute Zavox demo. “Login page pe dark mode add karo” becomes “Add dark mode to the login page.”](assets/dictation.svg)](assets/zavox-demo.mp4)
+[![Animated Zavox demo preview. “Login page pe dark mode add karo” becomes “Add dark mode to the login page.” Click to play the full one-minute video.](assets/zavox-demo.gif)](assets/zavox-demo.mp4)
 
 <p align="center">
-  <a href="assets/zavox-demo.mp4">Demo MP4</a> &nbsp;·&nbsp;
+  <a href="assets/zavox-demo.mp4">Play the full one-minute demo</a> &nbsp;·&nbsp;
   <a href="assets/zavox-en.srt">Captions</a> &nbsp;·&nbsp;
   <a href="LICENSE">MIT</a>
 </p>
