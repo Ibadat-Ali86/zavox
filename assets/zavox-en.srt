@@ -1,0 +1,92 @@
+1
+00:00:00,250 --> 00:00:01,780
+Thinking in one language…
+
+2
+00:00:01,830 --> 00:00:03,442
+and typing in another?
+
+3
+00:00:04,000 --> 00:00:05,957
+With Zavox, just say it!
+
+4
+00:00:06,580 --> 00:00:09,330
+On Linux, click the mic in your top bar.
+
+5
+00:00:09,380 --> 00:00:12,115
+Leave translation and auto-paste on.
+
+6
+00:00:12,290 --> 00:00:13,779
+Place your cursor.
+
+7
+00:00:14,600 --> 00:00:16,707
+Hold down Right Alt, and say…
+
+8
+00:00:17,100 --> 00:00:20,000
+Login page pe dark mode add karo.
+
+9
+00:00:20,510 --> 00:00:21,939
+Now, let go.
+
+10
+00:00:22,840 --> 00:00:25,867
+There it is!
+Your prompt, pasted in English.
+
+11
+00:00:26,370 --> 00:00:29,393
+One shortcut. A hundred languages.
+
+12
+00:00:29,920 --> 00:00:32,060
+[Mandarin]
+What do you want to talk about?
+
+13
+00:00:32,110 --> 00:00:33,847
+Prefer the original?
+
+14
+00:00:34,490 --> 00:00:36,608
+Just switch translation off.
+
+15
+00:00:37,380 --> 00:00:38,560
+Write a note,
+
+16
+00:00:38,980 --> 00:00:40,215
+search the web,
+
+17
+00:00:40,460 --> 00:00:42,202
+even dictate a command.
+
+18
+00:00:42,260 --> 00:00:43,636
+And your audio?
+
+19
+00:00:43,880 --> 00:00:46,751
+Whisper processes it
+right on your computer.
+
+20
+00:00:47,200 --> 00:00:49,964
+Zavox is free and open source.
+
+21
+00:00:51,420 --> 00:00:54,649
+And now, Zavox is
+available on Windows, too!
+
+22
+00:00:55,290 --> 00:00:58,538
+Star Zavox on GitHub,
+and give it a try!
