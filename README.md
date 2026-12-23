@@ -17,7 +17,7 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-![Animated Zavox demo preview. “Login page pe dark mode add karo” becomes “Add dark mode to the login page.”](assets/zavox-demo.gif)
+![Animated Zavox demo preview. “Login page pe dark mode add karo” becomes “Add dark mode to the login page.”](https://raw.githubusercontent.com/Ibadat-Ali86/zavox/main/assets/zavox-demo.gif)
 
 <p align="center">
   <a href="assets/zavox-demo.mp4">Play the full one-minute demo</a> &nbsp;·&nbsp;
