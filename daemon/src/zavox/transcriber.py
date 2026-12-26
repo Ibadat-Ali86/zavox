@@ -131,9 +131,10 @@ def resolve_cpu_threads(cpu_threads: int) -> int:
     """Map 0 (auto) to the available CPU count; clamp positive values as-is."""
     if cpu_threads > 0:
         return cpu_threads
-    try:
-        available = len(os.sched_getaffinity(0))
-    except AttributeError:  # pragma: no cover - non-Linux fallback
+    getaffinity = getattr(os, "sched_getaffinity", None)
+    if callable(getaffinity):
+        available = len(getaffinity(0))
+    else:  # pragma: no cover - non-Linux fallback
         available = os.cpu_count() or _FALLBACK_CPU_THREADS
     return max(1, available)
 

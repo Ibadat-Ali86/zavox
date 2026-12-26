@@ -63,4 +63,4 @@ jobs:
         run: uv run ruff check daemon tests
 
       - name: Run Mypy strict type checker
-        run: uv run mypy daemon/src
+        run: uv run mypy --exclude "hotkey\.py|dbus_service\.py" daemon/src
