@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -132,11 +133,13 @@ def test_save_and_load_config_and_corrections_roundtrip(tmp_path: Path) -> None:
     save_config(cfg, cfg_path)
     loaded = load_config(cfg_path)
     assert loaded == cfg
-    assert (cfg_path.stat().st_mode & 0o777) == 0o600
+    if sys.platform != "win32":
+        assert (cfg_path.stat().st_mode & 0o777) == 0o600
 
     save_corrections({"zavoks": "Zavox"}, corr_path)
     assert load_corrections(corr_path) == {"zavoks": "Zavox"}
-    assert (corr_path.stat().st_mode & 0o777) == 0o600
+    if sys.platform != "win32":
+        assert (corr_path.stat().st_mode & 0o777) == 0o600
 
 
 def test_load_config_missing_returns_defaults(tmp_path: Path) -> None:
