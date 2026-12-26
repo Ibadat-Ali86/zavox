@@ -10,17 +10,11 @@ from collections.abc import Awaitable, Callable
 import evdev
 from evdev import ecodes
 
+from zavox.protocols import KEY_PRESS, KEY_RELEASE, KEY_REPEAT, HotkeyError
+
 logger = logging.getLogger(__name__)
 
-KEY_RELEASE = 0
-KEY_PRESS = 1
-KEY_REPEAT = 2
-
 InputDev = evdev.InputDevice[str]
-
-
-class HotkeyError(RuntimeError):
-    """Raised when no input device is readable or hotkey cannot be resolved."""
 
 
 def resolve_keycode(key_name: str) -> int:

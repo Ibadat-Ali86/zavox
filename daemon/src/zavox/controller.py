@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
-from zavox.audio import AudioCaptureError, AudioRecorder
+from zavox.audio import AudioCaptureError
 from zavox.config import (
     DaemonConfig,
     apply_corrections,
@@ -19,7 +19,7 @@ from zavox.config import (
     validate_config,
     validate_corrections,
 )
-from zavox.hotkey import HotkeyError, HotkeyMonitor
+from zavox.protocols import AudioRecorderProtocol, HotkeyError, HotkeyMonitorProtocol
 from zavox.transcriber import TranscriptionError, WhisperTranscriber
 
 logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ class ZavoxController:
     def __init__(
         self,
         config: DaemonConfig,
-        recorder: AudioRecorder,
+        recorder: AudioRecorderProtocol,
         transcriber: WhisperTranscriber,
         corrections: dict[str, str] | None = None,
         config_path: Path | None = None,
@@ -59,7 +59,7 @@ class ZavoxController:
         self._corrections: dict[str, str] = dict(corrections or {})
         self._config_path = config_path
         self._corrections_path = corrections_path
-        self._hotkey_monitor: HotkeyMonitor | None = None
+        self._hotkey_monitor: HotkeyMonitorProtocol | None = None
         self._on_state_changed = on_state_changed or _noop_two
         self._on_transcript_ready = on_transcript_ready or _noop_one
         self._on_error = on_error or _noop_two
@@ -70,7 +70,7 @@ class ZavoxController:
         self._chunk_queue: asyncio.Queue[np.ndarray | None] | None = None
         self._chunk_worker_task: asyncio.Task[tuple[list[str], str]] | None = None
 
-    def attach_hotkey_monitor(self, monitor: HotkeyMonitor) -> None:
+    def attach_hotkey_monitor(self, monitor: HotkeyMonitorProtocol) -> None:
         """Attach hotkey monitor so runtime config updates can rebind keys/modes."""
         self._hotkey_monitor = monitor
 

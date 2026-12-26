@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -96,7 +97,11 @@ class DaemonConfig:
 
 
 def default_config_dir() -> Path:
-    """Return the XDG-compliant user config directory for Zavox."""
+    """Return the platform-appropriate user config directory for Zavox."""
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+        return base / "zavox"
     xdg_config = os.environ.get("XDG_CONFIG_HOME")
     base = Path(xdg_config) if xdg_config else Path.home() / ".config"
     return base / "zavox"

@@ -1,15 +1,20 @@
 [project]
 name = "zavox"
 version = "0.2.0"
-description = "Local push-to-talk voice dictation & translation daemon (faster-whisper) and GNOME Shell extension for Linux"
+description = "Local push-to-talk voice dictation & translation daemon (faster-whisper) for Linux GNOME and Windows"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12"
 dependencies = [
-    "dbus-fast>=2.24.0,<3.0.0",
-    "evdev>=1.7.0,<2.0.0",
+    "dbus-fast>=2.24.0,<3.0.0; sys_platform == 'linux'",
+    "evdev>=1.7.0,<2.0.0; sys_platform == 'linux'",
     "faster-whisper>=1.1.0,<2.0.0",
     "numpy>=1.26.0,<3.0.0",
+    "Pillow>=10.0.0,<12.0.0; sys_platform == 'win32'",
+    "pynput>=1.7.7,<2.0.0; sys_platform == 'win32'",
+    "pyperclip>=1.9.0,<2.0.0; sys_platform == 'win32'",
+    "pystray>=0.19.5,<1.0.0; sys_platform == 'win32'",
+    "sounddevice>=0.5.0,<1.0.0; sys_platform == 'win32'",
 ]
 
 [dependency-groups]

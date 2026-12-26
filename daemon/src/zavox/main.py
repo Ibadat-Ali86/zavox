@@ -1,4 +1,4 @@
-"""CLI entrypoint and daemon lifecycle management for Zavox."""
+"""CLI entrypoint and daemon lifecycle management for Zavox (Linux & Windows)."""
 
 from __future__ import annotations
 
@@ -6,17 +6,10 @@ import argparse
 import asyncio
 import logging
 import signal
+import sys
 from pathlib import Path
 
-from dbus_fast.aio import MessageBus
-
-from zavox.audio import AudioRecorder
-from zavox.config import load_config, load_corrections
-from zavox.controller import ZavoxController
-from zavox.dbus_service import DBUS_NAME, DBUS_PATH, ZavoxDBusInterface
-from zavox.hotkey import HotkeyError, HotkeyMonitor
 from zavox.logging_setup import configure_logging
-from zavox.transcriber import WhisperTranscriber
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +47,17 @@ async def run_daemon(
     corrections_path: Path | None,
     prewarm: bool,
 ) -> None:
-    """Run D-Bus service and evdev hotkey loop until SIGINT or SIGTERM."""
+    """Run Linux D-Bus + evdev daemon until SIGINT or SIGTERM."""
+    from dbus_fast.aio import MessageBus
+
+    from zavox.audio import AudioRecorder
+    from zavox.config import load_config, load_corrections
+    from zavox.controller import ZavoxController
+    from zavox.dbus_service import DBUS_NAME, DBUS_PATH, ZavoxDBusInterface
+    from zavox.hotkey import HotkeyMonitor
+    from zavox.protocols import HotkeyError
+    from zavox.transcriber import WhisperTranscriber
+
     config = load_config(config_path)
     corrections = load_corrections(corrections_path)
     bus = await MessageBus().connect()
@@ -161,9 +164,21 @@ async def run_daemon(
 
 
 def cli_entrypoint(argv: list[str] | None = None) -> None:
-    """Synchronous console script entrypoint."""
+    """Synchronous console script entrypoint dispatching by OS platform."""
     args = parse_args(argv)
     configure_logging(logging.DEBUG if args.verbose else logging.INFO)
+    if sys.platform == "win32":
+        from zavox.windows.app import run_windows_app
+
+        asyncio.run(
+            run_windows_app(
+                config_path=args.config,
+                corrections_path=args.corrections,
+                prewarm=args.prewarm,
+            )
+        )
+        return
+
     asyncio.run(
         run_daemon(
             config_path=args.config,

@@ -2,6 +2,7 @@
 
 ## v0.2.0 (Unreleased)
 
+- **Windows 10/11 Support**: Added modular Windows backend under `daemon/src/zavox/windows/` (`sounddevice` adaptive chunking audio recorder, `pynput` hold/toggle global hotkey listener with AltGr alias, `pyperclip` + `Ctrl+V` auto-paste, and `pystray` system-tray app), platform-marked dependencies in `pyproject.toml`, zero-dependency `zavox.protocols`, `%APPDATA%\zavox` config path, `scripts/install.ps1` / `scripts/uninstall.ps1`, and a `windows-latest` CI job.
 - **World Languages (100)**: Replaced the hardcoded 8-language allowlist with a canonical, tiered manifest (`languages.json`) covering every language the Whisper tokenizer defines (the original 99 plus Cantonese `yue`). The daemon allowlist (`languages_data.py`) and the GNOME extension picker (`languages_gen.js`) are generated from it by `scripts/gen_languages.py`, with a CI drift check. Native names, RTL flags, and per-language prompt biasing included.
 - **Noise Robustness**: New FFT high-pass rumble filter (default on, `noise_filter`) removes sub-80 Hz energy before inference; adaptive noise-floor silence detection replaces the fixed RMS threshold for chunk flushing; `vad-min-silence-ms` (100–2000 ms) is now user-tunable via Preferences and D-Bus; exact-match Whisper-echo hallucination blocklist filters spurious segments ("Thanks for watching!", "Подписывайтесь на канал", …).
 - **Live Partial Transcripts**: New `PartialTranscript` D-Bus signal; completed speech chunks appear in the GNOME OSD pill while you are still speaking.

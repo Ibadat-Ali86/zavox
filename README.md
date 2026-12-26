@@ -63,6 +63,18 @@ You need Git, [uv](https://docs.astral.sh/uv/getting-started/installation/) with
    gnome-extensions info zavox@ibadat-ali86.github.io
    ```
 
+### Windows 10 / 11
+
+Requires Python 3.12+ and [`uv`](https://docs.astral.sh/uv/getting-started/installation/). Run in PowerShell:
+
+```powershell
+git clone https://github.com/Ibadat-Ali86/zavox.git
+cd zavox
+.\scripts\install.ps1
+```
+
+This installs Zavox into `%LOCALAPPDATA%\zavox`, adds a Startup launcher, and runs a system-tray icon (`sounddevice` + `pynput` + `pyperclip` + `pystray`). Customize hotkey, model, language, or vocabulary in `%APPDATA%\zavox\config.json` and `%APPDATA%\zavox\corrections.json`. To uninstall: `.\scripts\uninstall.ps1`.
+
 ## First dictation
 
 Open a blank note and click the **microphone** in the GNOME top bar. Leave **Translate to English** and **Auto-paste on release** on. Put the cursor in the note, hold <kbd>Right Alt</kbd> and try the example from the film.

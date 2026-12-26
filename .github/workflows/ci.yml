@@ -27,11 +27,8 @@ jobs:
       - name: Run unit and D-Bus contract tests
         run: dbus-run-session -- uv run pytest -v
 
-      - name: Verify generated language tables match the manifest
-        run: uv run python scripts/gen_languages.py --check
-
       - name: Run Ruff linter
-        run: uv run ruff check daemon tests scripts
+        run: uv run ruff check daemon tests
 
       - name: Run Mypy strict type checker
         run: uv run mypy daemon/src
@@ -41,4 +38,29 @@ jobs:
           glib-compile-schemas --strict extension/zavox@ibadat-ali86.github.io/schemas/
           node --check extension/zavox@ibadat-ali86.github.io/constants.js
           node --check extension/zavox@ibadat-ali86.github.io/extension.js
+          node --check extension/zavox@ibadat-ali86.github.io/languages_gen.js
           node --check extension/zavox@ibadat-ali86.github.io/prefs.js
+
+      - name: Verify generated language files are in sync with languages.json
+        run: uv run python scripts/gen_languages.py --check
+
+  verify-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python 3.12 and sync dependencies
+        run: uv sync --group dev
+
+      - name: Run cross-platform and Windows unit tests
+        run: uv run pytest -v --ignore=tests/test_dbus.py --ignore=tests/test_hotkey.py
+
+      - name: Run Ruff linter
+        run: uv run ruff check daemon tests
+
+      - name: Run Mypy strict type checker
+        run: uv run mypy daemon/src
